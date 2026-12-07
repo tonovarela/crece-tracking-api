@@ -1,6 +1,6 @@
 # SPEC 06 — Orientación de los PDF configurable por variable de entorno
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 01, SPEC 03
 > **Fecha:** 2026-12-07
 > **Objetivo:** Que los PDF de campaña y de oportunidad salgan en la orientación que indique `PDF_ORIENTACION` (`horizontal` o `vertical`, por defecto `horizontal`).
