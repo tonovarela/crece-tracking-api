@@ -1,0 +1,40 @@
+# Contexto de construcción de la imagen (SPEC 05).
+# Solo hace falta: package*.json, .npmrc, nest-cli.json, tsconfig*.json, src/, assets/, public/ y config/.
+
+# Secretos: nunca entran a la imagen, que se publica en Docker Hub.
+.env
+.env.*
+
+# Dependencias y salidas locales: la imagen las genera con npm ci y npm run build.
+node_modules/
+dist/
+coverage/
+var/
+*.log
+*.tsbuildinfo
+
+# Control de versiones y herramientas de desarrollo.
+.git/
+.gitignore
+.gitattributes
+.agents/
+.claude/
+.playwright-mcp/
+.vscode/
+.idea/
+.DS_Store
+.oxlintrc.json
+.prettierrc
+skills-lock.json
+vitest.config*.ts
+
+# Documentación, pruebas y referencias de diseño.
+specs/
+references/
+test/
+src/**/*.spec.ts
+*.md
+
+# Los propios archivos de Docker.
+Dockerfile
+.dockerignore

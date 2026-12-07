@@ -1,0 +1,35 @@
+# Despliegue de crece-tracking-api en el servidor con la imagen de Docker Hub.
+#
+# En el servidor, en una carpeta (p. ej. /opt/crece-tracking-api), deja:
+#   docker-compose.yml   este archivo
+#   .env                 la configuración (copia de .env.example, con IMAGE_TAG)
+#   destinatarios.json   copia de config/destinatarios.json
+#   var/                 carpeta para los .eml (dueño uid 1000: sudo chown 1000:1000 var)
+#
+# Actualizar: cambia IMAGE_TAG en .env y corre
+#   docker compose pull && docker compose up -d
+
+name: crece-tracking-api
+
+services:
+  api:
+    image: tonovarela/crece-tracking-api:${IMAGE_TAG:-latest}
+    container_name: crece-tracking-api
+    platform: linux/amd64
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Gana sobre el .env: en el servidor siempre es producción.
+      NODE_ENV: production
+      PORT: 3000
+    ports:
+      - "${HOST_PORT:-3000}:3000"
+    volumes:
+      - ./var:/app/var
+      - ./destinatarios.json:/app/config/destinatarios.json:ro
+    # El HEALTHCHECK (GET /health) viene en la imagen.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

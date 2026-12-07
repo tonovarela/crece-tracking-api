@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <!-- Sin favicon: evita la petición a /favicon.ico. -->
+    <link rel="icon" href="data:," />
+    <title>Visor de tracking · Campaña · LITOPROCESS</title>
+    <style>
+      /* Tonos de los reportes PDF (src/common/pdf.ts). Sin recursos externos (SPEC 04). */
+      :root {
+        --marca: #1a237e;
+        --texto: #111827;
+        --suave: #6b7280;
+        --tenue: #9ca3af;
+        --borde: #e5e7eb;
+        --fondo: #f6f7f9;
+        --tarjeta: #f2f3f5;
+        --rojo: #c2410c;
+        --rojo-fondo: #fdf0e9;
+        --rojo-borde: #f4c7b0;
+        --ambar-texto: #8a5a0b;
+        --ambar-fondo: #fdf5e4;
+        --ambar-borde: #f2d79c;
+        --verde-texto: #1e7a46;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+
+      body {
+        display: flex;
+        flex-direction: column;
+        font-family: Roboto, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+        font-size: 14px;
+        color: var(--texto);
+        background: var(--fondo);
+      }
+
+      header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 24px;
+        background: #ffffff;
+        border-bottom: 1px solid var(--borde);
+      }
+
+      .marca {
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        color: var(--marca);
+      }
+
+      .marca span {
+        font-size: 12px;
+        font-weight: 400;
+        letter-spacing: 0;
+        color: var(--suave);
+      }
+
+      .tipo {
+        font-size: 11px;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: var(--suave);
+      }
+
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 12px 16px;
+        padding: 16px 24px 12px;
+        background: #ffffff;
+        border-bottom: 1px solid var(--borde);
+      }
+
+      .campo {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      label {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        color: var(--suave);
+      }
+
+      input {
+        height: 34px;
+        padding: 0 10px;
+        font: inherit;
+        color: var(--texto);
+        background: #ffffff;
+        border: 1px solid var(--borde);
+        border-radius: 6px;
+      }
+
+      input:focus {
+        outline: 2px solid var(--marca);
+        outline-offset: -1px;
+      }
+
+      #api-key {
+        width: 300px;
+      }
+
+      #id-campania {
+        width: 140px;
+        font-family: 'Roboto Mono', ui-monospace, Menlo, Consolas, monospace;
+      }
+
+      .llave {
+        display: flex;
+        gap: 6px;
+      }
+
+      button {
+        height: 34px;
+        padding: 0 14px;
+        font: inherit;
+        font-weight: 600;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+
+      button:disabled {
+        cursor: default;
+        opacity: 0.5;
+      }
+
+      .primario {
+        color: #ffffff;
+        background: var(--marca);
+        border: 1px solid var(--marca);
+      }
+
+      .secundario {
+        color: var(--marca);
+        background: #ffffff;
+        border: 1px solid var(--borde);
+      }
+
+      .secundario:not(:disabled):hover {
+        background: var(--tarjeta);
+      }
+
+      .acciones {
+        display: flex;
+        gap: 8px;
+        margin-left: auto;
+      }
+
+      #estado {
+        flex-basis: 100%;
+        min-height: 20px;
+        margin: 0;
+        font-size: 13px;
+        color: var(--suave);
+      }
+
+      #estado[data-tipo='error'] {
+        padding: 6px 10px;
+        color: var(--rojo);
+        background: var(--rojo-fondo);
+        border: 1px solid var(--rojo-borde);
+        border-radius: 6px;
+      }
+
+      #estado[data-tipo='cargando'] {
+        padding: 6px 10px;
+        color: var(--ambar-texto);
+        background: var(--ambar-fondo);
+        border: 1px solid var(--ambar-borde);
+        border-radius: 6px;
+      }
+
+      #estado[data-tipo='ok'] {
+        color: var(--verde-texto);
+      }
+
+      main {
+        flex: 1;
+        display: flex;
+        min-height: 0;
+        padding: 16px 24px 24px;
+      }
+
+      #vacio {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--tenue);
+        background: #ffffff;
+        border: 1px dashed var(--borde);
+        border-radius: 8px;
+      }
+
+      #visor {
+        flex: 1;
+        width: 100%;
+        background: #ffffff;
+        border: 1px solid var(--borde);
+        border-radius: 8px;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="marca">LITOPROCESS <span>· impresos + soluciones</span></div>
+      <div class="tipo">Reporte de tracking · Campaña</div>
+    </header>
+
+    <form id="formulario" novalidate>
+      <div class="campo">
+        <label for="api-key">API key</label>
+        <div class="llave">
+          <input id="api-key" name="api-key" type="password" autocomplete="off" spellcheck="false" />
+          <button id="olvidar" class="secundario" type="button">Olvidar llave</button>
+        </div>
+      </div>
+      <div class="campo">
+        <label for="id-campania">Id de campaña</label>
+        <input id="id-campania" name="id-campania" type="text" inputmode="numeric" autocomplete="off" placeholder="1207" />
+      </div>
+      <button id="ver" class="primario" type="submit">Ver reporte</button>
+      <div class="acciones">
+        <button id="abrir" class="secundario" type="button" disabled>Abrir en pestaña</button>
+        <button id="descargar" class="secundario" type="button" disabled>Descargar</button>
+      </div>
+      <p id="estado" role="status" aria-live="polite"></p>
+    </form>
+
+    <main>
+      <div id="vacio">Escribe la API key y el id de la campaña</div>
+      <iframe id="visor" title="Reporte de tracking de la campaña" hidden></iframe>
+    </main>
+
+    <script>
+      (() => {
+        'use strict';
+
+        const CLAVE_LLAVE = 'crece-tracking:api-key';
+        const $ = (id) => document.getElementById(id);
+        const formulario = $('formulario');
+        const llave = $('api-key');
+        const idCampania = $('id-campania');
+        const ver = $('ver');
+        const abrir = $('abrir');
+        const descargar = $('descargar');
+        const olvidar = $('olvidar');
+        const estado = $('estado');
+        const visor = $('visor');
+        const vacio = $('vacio');
+
+        /* blob: URL y nombre del PDF que se está mostrando. */
+        let urlPdf = null;
+        let nombrePdf = null;
+
+        llave.value = sessionStorage.getItem(CLAVE_LLAVE) ?? '';
+
+        function mostrarEstado(texto, tipo = '') {
+          estado.textContent = texto;
+          estado.dataset.tipo = tipo;
+        }
+
+        function quitarPdf() {
+          if (urlPdf) URL.revokeObjectURL(urlPdf);
+          urlPdf = null;
+          nombrePdf = null;
+          visor.removeAttribute('src');
+          visor.hidden = true;
+          vacio.hidden = false;
+          abrir.disabled = true;
+          descargar.disabled = true;
+        }
+
+        function mostrarPdf(blob, nombre) {
+          quitarPdf();
+          urlPdf = URL.createObjectURL(blob);
+          nombrePdf = nombre;
+          visor.src = urlPdf;
+          visor.hidden = false;
+          vacio.hidden = true;
+          abrir.disabled = false;
+          descargar.disabled = false;
+        }
+
+        /* Nombre desde filename* (UTF-8) del Content-Disposition; si no viene, Tracking[{id}].pdf. */
+        function nombreArchivo(disposicion, id) {
+          const coincidencia = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposicion ?? '');
+          if (coincidencia) {
+            try {
+              return decodeURIComponent(coincidencia[1].trim());
+            } catch {
+              /* Codificación inválida: se usa el nombre por defecto. */
+            }
+          }
+          return `Tracking[${id}].pdf`;
+        }
+
+        async function mensajeDeError(respuesta) {
+          try {
+            const cuerpo = await respuesta.json();
+            const mensaje = cuerpo.mensaje ?? cuerpo.message;
+            if (mensaje) {
+              const texto = Array.isArray(mensaje) ? mensaje.join(', ') : String(mensaje);
+              return `${cuerpo.statusCode ?? respuesta.status} · ${texto}`;
+            }
+          } catch {
+            /* La respuesta no es JSON. */
+          }
+          return `${respuesta.status} · Error inesperado del servidor`;
+        }
+
+        formulario.addEventListener('submit', async (evento) => {
+          evento.preventDefault();
+          const valorId = idCampania.value.trim();
+          const valorLlave = llave.value.trim();
+
+          if (valorLlave) sessionStorage.setItem(CLAVE_LLAVE, valorLlave);
+
+          if (!/^\d+$/.test(valorId) || Number(valorId) < 1) {
+            mostrarEstado('El id de la campaña debe ser un número entero positivo.', 'error');
+            idCampania.focus();
+            return;
+          }
+          if (!valorLlave) {
+            mostrarEstado('Escribe la API key.', 'error');
+            llave.focus();
+            return;
+          }
+
+          const id = String(Number(valorId));
+          ver.disabled = true;
+          mostrarEstado('Generando reporte…', 'cargando');
+          try {
+            const respuesta = await fetch(
+              `/api/v2/orden/reporteCampania/${id}?api_key=${encodeURIComponent(valorLlave)}`,
+              { cache: 'no-store' },
+            );
+            const tipo = respuesta.headers.get('Content-Type') ?? '';
+            if (respuesta.ok && tipo.includes('application/pdf')) {
+              const pdf = await respuesta.blob();
+              const nombre = nombreArchivo(respuesta.headers.get('Content-Disposition'), id);
+              mostrarPdf(new Blob([pdf], { type: 'application/pdf' }), nombre);
+              mostrarEstado(nombre.replace(/\.pdf$/i, ''), 'ok');
+            } else {
+              quitarPdf();
+              mostrarEstado(await mensajeDeError(respuesta), 'error');
+            }
+          } catch {
+            quitarPdf();
+            mostrarEstado('No se pudo conectar con el servidor', 'error');
+          } finally {
+            ver.disabled = false;
+          }
+        });
+
+        abrir.addEventListener('click', () => {
+          if (urlPdf) window.open(urlPdf, '_blank', 'noopener');
+        });
+
+        descargar.addEventListener('click', () => {
+          if (!urlPdf) return;
+          const enlace = document.createElement('a');
+          enlace.href = urlPdf;
+          enlace.download = nombrePdf ?? 'Tracking.pdf';
+          document.body.appendChild(enlace);
+          enlace.click();
+          enlace.remove();
+        });
+
+        olvidar.addEventListener('click', () => {
+          sessionStorage.removeItem(CLAVE_LLAVE);
+          llave.value = '';
+          mostrarEstado('Se olvidó la API key.');
+          llave.focus();
+        });
+      })();
+    </script>
+  </body>
+</html>
