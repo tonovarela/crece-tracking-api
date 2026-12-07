@@ -1,17 +1,17 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Mailer } from '@nestjs/mail';
-import { aplicarRedireccion, armarDestinatarios, type DestinatariosCorreo } from '../common/correos.js';
-import { conflicto, ErrorNegocio, mensajeDeError, noEncontrado, noProcesable } from '../common/errores.js';
-import { orientacionPdf, type Orientacion } from '../common/pdf.js';
-import { DESTINATARIOS, type Destinatarios } from '../config/destinatarios.js';
-import type { Env } from '../config/env.js';
-import { redireccionCorreo } from '../mail/mail.config.js';
-import type { CampaniaRow, ReporteCampania } from './campania.types.js';
-import { CampaniasRepository } from './campanias.repository.js';
-import { ReporteCampaniaMail } from './mails/reporte-campania.mail.js';
-import { pdfTrackingCampania } from './tracking-campania.pdf.js';
-import { excelTrackingCampania } from './tracking-campania.xlsx.js';
+import { aplicarRedireccion, armarDestinatarios, type DestinatariosCorreo } from '../../common/correos.js';
+import { conflicto, ErrorNegocio, mensajeDeError, noEncontrado, noProcesable } from '../../common/errores.js';
+import { orientacionPdf, type Orientacion } from '../../common/pdf.js';
+import { DESTINATARIOS, type Destinatarios } from '../../config/destinatarios.js';
+import type { Env } from '../../config/env.js';
+import { redireccionCorreo } from '../../mail/mail.config.js';
+import type { CampaniaRow, ReporteCampania } from '../campania.types.js';
+import { CampaniasRepository } from '../repositories/campanias.repository.js';
+import { ReporteCampaniaMail } from '../mails/reporte-campania.mail.js';
+import { pdfTrackingCampania } from '../tracking-campania.pdf.js';
+import { excelTrackingCampania } from '../tracking-campania.xlsx.js';
 
 export interface ResultadoAvances {
   total: number;

@@ -5,7 +5,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { configurarApp } from '../src/app.setup.js';
-import { CampaniasRepository } from '../src/campanias/campanias.repository.js';
+import { CampaniasRepository } from '../src/campanias/repositories/campanias.repository.js';
 import { OportunidadesRepository } from '../src/oportunidades/repositories/oportunidades.repository.js';
 
 const LLAVE = 'llave-e2e-de-prueba-con-mas-de-24-caracteres';

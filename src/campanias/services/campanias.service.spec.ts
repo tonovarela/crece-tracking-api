@@ -2,16 +2,16 @@ import { HttpException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InMemoryMailTransport, MailModule } from '@nestjs/mail';
 import { Test } from '@nestjs/testing';
-import { DESTINATARIOS, type Destinatarios } from '../config/destinatarios.js';
-import type { OrdenCampaniaRow } from './campania.types.js';
-import { CampaniasRepository } from './campanias.repository.js';
+import { DESTINATARIOS, type Destinatarios } from '../../config/destinatarios.js';
+import type { OrdenCampaniaRow } from '../campania.types.js';
+import { CampaniasRepository } from '../repositories/campanias.repository.js';
 import { CampaniasService } from './campanias.service.js';
-import { ReporteCampaniaMail } from './mails/reporte-campania.mail.js';
-import { pdfTrackingCampania } from './tracking-campania.pdf.js';
+import { ReporteCampaniaMail } from '../mails/reporte-campania.mail.js';
+import { pdfTrackingCampania } from '../tracking-campania.pdf.js';
 
 // El PDF real se sigue generando; solo se espía con qué reporte se llama.
-vi.mock('./tracking-campania.pdf.js', async (original) => {
-  const modulo = await original<typeof import('./tracking-campania.pdf.js')>();
+vi.mock('../tracking-campania.pdf.js', async (original) => {
+  const modulo = await original<typeof import('../tracking-campania.pdf.js')>();
   return { pdfTrackingCampania: vi.fn(modulo.pdfTrackingCampania) };
 });
 

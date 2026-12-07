@@ -1,5 +1,5 @@
 import { Controller, Get, HttpStatus, Param, ParseIntPipe, Query, StreamableFile } from '@nestjs/common';
-import { CampaniasService } from './campanias.service.js';
+import { CampaniasService } from '../services/campanias.service.js';
 
 const idCampania = new ParseIntPipe({ errorHttpStatusCode: HttpStatus.NOT_FOUND });
 

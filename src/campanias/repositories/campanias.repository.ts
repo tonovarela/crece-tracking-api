@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { DatabaseService } from '../database/database.service.js';
-import type { CampaniaRow, OrdenCampaniaRow, ResumenCampaniaRow } from './campania.types.js';
+import { DatabaseService } from '../../database/database.service.js';
+import type { CampaniaRow, OrdenCampaniaRow, ResumenCampaniaRow } from '../campania.types.js';
 
 /** Consultas tomadas de App\Http\DAO\Orden (CRECE). */
 @Injectable()
