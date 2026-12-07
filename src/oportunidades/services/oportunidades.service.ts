@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Mailer } from '@nestjs/mail';
 import { aplicarRedireccion, armarDestinatarios } from '../../common/correos.js';
 import { conflicto, ErrorNegocio, mensajeDeError, noEncontrado, noProcesable } from '../../common/errores.js';
+import { orientacionPdf } from '../../common/pdf.js';
 import { DESTINATARIOS, type Destinatarios } from '../../config/destinatarios.js';
 import type { Env } from '../../config/env.js';
 import { redireccionCorreo } from '../../mail/mail.config.js';
@@ -178,7 +179,11 @@ export class OportunidadesService {
       });
     }
 
-    const [pdf, xlsx] = await Promise.all([pdfTrackingOportunidad(reporte), excelTrackingOportunidad(reporte)]);
+    const [pdf, xlsx] = await Promise.all([
+      // Orientación según PDF_ORIENTACION (SPEC 06).
+      pdfTrackingOportunidad(reporte, new Date(), orientacionPdf(this.config.get('PDF_ORIENTACION', { infer: true }))),
+      excelTrackingOportunidad(reporte),
+    ]);
     try {
       await this.mailer.send(TrackingOportunidadMail, {
         ...aplicarRedireccion(destinatarios, redireccionCorreo(this.config)),

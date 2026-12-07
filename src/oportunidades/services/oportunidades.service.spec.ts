@@ -78,6 +78,7 @@ async function crear(config: Record<string, unknown> = {}) {
   const buzon = new InMemoryMailTransport();
   const valores: Record<string, unknown> = {
     OPORTUNIDADES_VALIDAR_ESTADO_TERMINADO: true,
+    PDF_ORIENTACION: 'horizontal',
     CRECE_URL_BASE: 'https://servicios.litoprocess.com/crece',
     ...config,
   };
@@ -178,6 +179,16 @@ describe('OportunidadesService.enviarTerminado', () => {
     expect(repo.reservarEnvioTerminado).toHaveBeenCalledWith('20733');
     expect(repo.confirmarEnvioTerminado).toHaveBeenCalledWith('20733');
     expect(repo.liberarEnvioTerminado).not.toHaveBeenCalled();
+  });
+
+  it('adjunta el PDF en la orientación de PDF_ORIENTACION (SPEC 06)', async () => {
+    const pdfAdjunto = async (config: Record<string, unknown>) => {
+      const { servicio, buzon } = await crear(config);
+      await servicio.enviarTerminado('20733');
+      return buzon.assertSent({ to: 'vendedor@litoprocess.com' }).attachment('Tracking[123456].pdf').content.toString('latin1');
+    };
+    expect(await pdfAdjunto({})).toMatch(/\/MediaBox \[0 0 792 612\]/);
+    expect(await pdfAdjunto({ PDF_ORIENTACION: 'vertical' })).toMatch(/\/MediaBox \[0 0 612 792\]/);
   });
 
   it('en desarrollo con MAIL_REDIRIGIR_A envía solo a esa dirección', async () => {

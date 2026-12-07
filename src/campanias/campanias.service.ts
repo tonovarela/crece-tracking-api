@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Mailer } from '@nestjs/mail';
 import { aplicarRedireccion, armarDestinatarios, type DestinatariosCorreo } from '../common/correos.js';
 import { conflicto, ErrorNegocio, mensajeDeError, noEncontrado, noProcesable } from '../common/errores.js';
+import { orientacionPdf, type Orientacion } from '../common/pdf.js';
 import { DESTINATARIOS, type Destinatarios } from '../config/destinatarios.js';
 import type { Env } from '../config/env.js';
 import { redireccionCorreo } from '../mail/mail.config.js';
@@ -39,11 +40,16 @@ export class CampaniasService {
     @Inject(DESTINATARIOS) private readonly destinatarios: Destinatarios,
   ) {}
 
+  /** Orientación de los PDF según PDF_ORIENTACION (SPEC 06). */
+  private orientacion(): Orientacion {
+    return orientacionPdf(this.config.get('PDF_ORIENTACION', { infer: true }));
+  }
+
   /** Endpoint 4: PDF de tracking de una campaña. */
   async pdf(id: number): Promise<{ nombre: string; pdf: Buffer }> {
     const reporte = await this.armarReporte(id);
     if (!reporte) throw noEncontrado('Campania no encontrada');
-    return { nombre: reporte.nombre, pdf: await pdfTrackingCampania(reporte) };
+    return { nombre: reporte.nombre, pdf: await pdfTrackingCampania(reporte, new Date(), this.orientacion()) };
   }
 
   /** Endpoint 3: reporte de avance de cada campaña pendiente; un error no corta el lote (R13). */
@@ -125,7 +131,10 @@ export class CampaniasService {
       ...(reglas.ccPorTienda[String(campania.id_tienda ?? '')] ?? []),
     ]);
 
-    const [pdf, xlsx] = await Promise.all([pdfTrackingCampania(reporte), excelTrackingCampania(reporte)]);
+    const [pdf, xlsx] = await Promise.all([
+      pdfTrackingCampania(reporte, new Date(), this.orientacion()),
+      excelTrackingCampania(reporte),
+    ]);
     try {
       await this.mailer.send(ReporteCampaniaMail, {
         ...aplicarRedireccion(destinatarios, redireccionCorreo(this.config)),

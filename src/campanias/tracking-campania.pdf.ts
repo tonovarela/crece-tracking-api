@@ -16,6 +16,7 @@ import {
   texto,
   textoMono,
   tituloBloque,
+  type Orientacion,
   type Segmento,
 } from '../common/pdf.js';
 import {
@@ -31,8 +32,6 @@ import {
 } from './avance-campania.js';
 import type { ReporteCampania } from './campania.types.js';
 
-const ANCHO = anchoUtil('portrait');
-
 const COLOR_SEGMENTO: Record<ClaveSegmentoCampania, string> = {
   entregadas: COLOR.verde,
   transito: COLOR.ambar,
@@ -46,10 +45,12 @@ const plural = (n: number, uno: string, varios: string) =>
 /**
  * PDF de tracking de una campaña (antes impresion/campanias/reporteTracking.blade.php), con el
  * diseño de references/campaña.png (SPEC 03). Todas las cifras salen de las filas de detalle.
+ * La orientación viene de PDF_ORIENTACION (SPEC 06).
  */
 export function pdfTrackingCampania(
   r: ReporteCampania,
   ahora: Date = new Date(),
+  orientacion: Orientacion = 'landscape',
 ): Promise<Buffer> {
   const hoy = hoyEnCdmx(ahora);
   const ordenes = r.detalle.map((o) => clasificarOrden(o, hoy));
@@ -67,15 +68,15 @@ export function pdfTrackingCampania(
     datos,
     content:
       ordenes.length > 0
-        ? cuerpo(ordenes)
+        ? cuerpo(ordenes, anchoUtil(orientacion))
         : [{ text: 'Sin órdenes', color: COLOR.suave, italics: true }],
-    orientacion: 'portrait',
+    orientacion,
     leyendaFecha: (fecha) => `Corte al ${fecha}`,
   });
 }
 
 /** Tarjetas, barra de avance con el panel de pendientes y tabla de detalle. */
-function cuerpo(ordenes: OrdenClasificada[]): Content[] {
+function cuerpo(ordenes: OrdenClasificada[], ancho: number): Content[] {
   const t = tarjetasCampania(ordenes);
   const panel = datosPanelPendientes(ordenes);
 
@@ -84,8 +85,8 @@ function cuerpo(ordenes: OrdenClasificada[]): Content[] {
     segmentos.filter((s) => s.siempreEnLeyenda).map((s) => s.etiqueta),
   );
   const separacion = 14;
-  const anchoPanel = Math.round(ANCHO * 0.4);
-  const anchoBarra = panel ? ANCHO - anchoPanel - separacion : ANCHO;
+  const anchoPanel = Math.round(ancho * 0.4);
+  const anchoBarra = panel ? ancho - anchoPanel - separacion : ancho;
   const barra = barraConConteo(
     'Avance de entrega',
     `Base: ${t.total} ${plural(t.total, 'orden', 'órdenes')}`,
@@ -129,7 +130,7 @@ function cuerpo(ordenes: OrdenClasificada[]): Content[] {
           acento: t.incidencias > 0 ? 'rojo' : false,
         },
       ],
-      ANCHO,
+      ancho,
     ),
     panel
       ? {

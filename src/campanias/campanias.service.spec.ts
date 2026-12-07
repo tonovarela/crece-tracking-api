@@ -42,7 +42,7 @@ const orden = (id_estado: number, descripcionEstado: string, numero_orden = 'W1'
   fechaEntrega: new Date('2026-12-03T00:00:00Z'),
 });
 
-async function crear() {
+async function crear(config: Record<string, unknown> = {}) {
   const repo = {
     listarPendientes: vi.fn().mockResolvedValue([]),
     obtener: vi.fn().mockResolvedValue({ id_campania: 31, nombre: 'Michelin 2026', id_estado: 7, id_tienda: 4 }),
@@ -50,7 +50,7 @@ async function crear() {
     resumen: vi.fn().mockResolvedValue([{ descripcionEstado: 'Entregado', Total: 1 }]),
   };
   const buzon = new InMemoryMailTransport();
-  const valores: Record<string, unknown> = { CAMPANIAS_ESTADOS_ENTREGADO: [8] };
+  const valores: Record<string, unknown> = { CAMPANIAS_ESTADOS_ENTREGADO: [8], PDF_ORIENTACION: 'horizontal', ...config };
   const modulo = await Test.createTestingModule({
     imports: [MailModule.forRoot({ transport: buzon, from: 'Litoprocess <noreply@litoprocess.com>', retry: false })],
     providers: [
@@ -159,6 +159,15 @@ describe('CampaniasService.pdf', () => {
     await servicio.pdf(31);
     expect(vi.mocked(pdfTrackingCampania)).toHaveBeenLastCalledWith(
       expect.objectContaining({ id_campania: 31, nombre: 'Michelin 2026' }),
+      expect.any(Date),
+      'landscape',
     );
+  });
+
+  it('con PDF_ORIENTACION=vertical pide el PDF en portrait (SPEC 06)', async () => {
+    const { servicio } = await crear({ PDF_ORIENTACION: 'vertical' });
+    const { pdf } = await servicio.pdf(31);
+    expect(vi.mocked(pdfTrackingCampania)).toHaveBeenLastCalledWith(expect.anything(), expect.any(Date), 'portrait');
+    expect(pdf.toString('latin1')).toMatch(/\/MediaBox \[0 0 612 792\]/);
   });
 });

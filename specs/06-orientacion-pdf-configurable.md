@@ -1,6 +1,6 @@
 # SPEC 06 — Orientación de los PDF configurable por variable de entorno
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 03
 > **Fecha:** 2026-12-07
 > **Objetivo:** Que los PDF de campaña y de oportunidad salgan en la orientación que indique `PDF_ORIENTACION` (`horizontal` o `vertical`, por defecto `horizontal`).
@@ -11,7 +11,8 @@ Las SPEC 01 y 03 eligieron carta vertical para ser fieles a las maquetas. En la 
 
 - Los nombres largos de compañía, sucursal o contacto se parten en varias líneas.
 - Los reportes se imprimen y se ven mejor en horizontal.
-- Las campañas grandes generan muchas páginas en vertical.
+
+Al implementarla se midió que en horizontal salen **más** páginas, no menos (la campaña 1207 pasa de 5 a 7). Se acepta: ver Decisiones y Riesgos.
 
 Esta spec revierte esa decisión, pero no la cierra: la orientación queda en el `.env` para poder volver a vertical sin desplegar otra versión.
 
@@ -88,7 +89,7 @@ Anchos útiles con los márgenes actuales de 36 pt:
 - [ ] Al reiniciar con `PDF_ORIENTACION=vertical`, la misma campaña sale en vertical, igual que antes de esta spec.
 - [ ] `PDF_MUESTRA=1 npm test` genera `var/pdf/campania-muestra.pdf` y `var/pdf/oportunidad-muestra.pdf` en horizontal. Las tarjetas, la barra con su panel y la tabla ocupan todo el ancho, sin salirse del margen.
 - [ ] En la muestra horizontal, la columna Compañía (campaña) y la columna Sucursal (oportunidad) son más anchas que en vertical. Los anchos de Guía, Orden, Recolec., Entrega y Días no cambian.
-- [ ] La muestra de campaña en horizontal tiene igual o menos páginas que en vertical.
+- [ ] En horizontal salen más páginas que en vertical y se acepta. No hay prueba que lo limite.
 - [ ] Las rutas, los nombres de archivo de los adjuntos y los Excel no cambian.
 - [ ] `npm run lint` no agrega avisos nuevos, y `npm test` no agrega fallos nuevos. La prueba de `api-key.guard.spec.ts` ya fallaba antes.
 - [ ] `.env.example` y el README documentan `PDF_ORIENTACION` con sus dos valores y el valor por defecto.
@@ -108,7 +109,8 @@ Anchos útiles con los márgenes actuales de 36 pt:
 - **Sí:** conservar `orientacion` en `generarPdf`. La vertical sigue siendo una opción válida.
 - **Sí:** tercer parámetro en `pdfTrackingCampania` y `pdfTrackingOportunidad`, con valor por defecto. Las llamadas actuales de las pruebas, `(r, AHORA)`, siguen funcionando.
 - **No:** que los PDF lean `process.env` directo. Se mantienen como funciones puras y la configuración entra por los servicios, igual que `OPORTUNIDADES_VALIDAR_ESTADO_TERMINADO`.
-- **Sí:** se revierte la decisión de carta vertical de las SPEC 01 y 03, por tres motivos: los nombres largos se parten, los reportes se imprimen y se ven mejor en horizontal, y salen menos páginas.
+- **Sí:** se revierte la decisión de carta vertical de las SPEC 01 y 03, por dos motivos: los nombres largos se parten, y los reportes se imprimen y se ven mejor en horizontal.
+- **No:** "menos páginas" como motivo. Era el tercero, pero la medición lo desmintió: las filas ya ocupan dos líneas y la hoja horizontal es 180 pt más baja. Horizontal da entre 20 y 40 % más páginas (30 órdenes: 3 contra 2; 300 órdenes: 21 contra 17; campaña 1207: 7 contra 5). Se acepta.
 
 ## Riesgos
 
@@ -117,6 +119,7 @@ Anchos útiles con los márgenes actuales de 36 pt:
 | En horizontal, la columna flexible queda muy ancha y las filas se ven vacías | Es lo acordado. Si se ve mal, una spec futura reacomoda columnas. Se revisa con `PDF_MUESTRA=1`. |
 | El panel de pendientes o de atención (40 % del ancho) se ve demasiado ancho en horizontal | Las tarjetas, la barra y el panel ya se reparten el ancho útil. Se revisa en la muestra; cambiar la proporción queda fuera de alcance. |
 | Quien recibe el correo espera la hoja vertical | Solo cambia la presentación del adjunto. Para volver basta con `PDF_ORIENTACION=vertical` y reiniciar. |
+| En horizontal salen entre 20 y 40 % más páginas | Se acepta. Si molesta, `PDF_ORIENTACION=vertical`, o una spec futura que compacte las filas a una línea aprovechando el ancho. |
 | Alguien escribe `landscape` en el `.env` | La app no arranca y zod indica los valores válidos (`horizontal`, `vertical`). |
 | El servidor con Docker Compose no tiene la variable | Toma `horizontal` por defecto. `deploy/docker-compose.yml` ya pasa todo el `.env` y no cambia. |
 

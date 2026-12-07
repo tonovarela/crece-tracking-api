@@ -69,6 +69,11 @@ export const COLOR = {
 
 export type Orientacion = 'portrait' | 'landscape';
 
+/** Traduce `PDF_ORIENTACION` del .env al valor de pdfmake (SPEC 06). */
+export const orientacionPdf = (
+  valor: 'horizontal' | 'vertical',
+): Orientacion => (valor === 'vertical' ? 'portrait' : 'landscape');
+
 /** Ancho útil de la hoja carta con márgenes de 36 pt. */
 export const anchoUtil = (orientacion: Orientacion): number =>
   (orientacion === 'portrait' ? 612 : 792) - 36 * 2;

@@ -11,6 +11,10 @@ import { colorEstado } from './pdf.js';
 
 const esPdf = (buffer: Buffer) => buffer.subarray(0, 4).toString() === '%PDF';
 
+// Carta horizontal: 792 × 612 pt; vertical: 612 × 792 pt (SPEC 06).
+const CARTA_HORIZONTAL = /\/MediaBox \[0 0 792 612\]/;
+const CARTA_VERTICAL = /\/MediaBox \[0 0 612 792\]/;
+
 const guia = {
   id_estado: 8,
   tienda: 'T1',
@@ -176,11 +180,21 @@ describe('PDF de oportunidad (propuesta visual)', () => {
   it('genera el PDF con los datos de la propuesta', async () => {
     const pdf = await pdfTrackingOportunidad(oportunidadPropuesta(), AHORA);
     expect(esPdf(pdf)).toBe(true);
-    // Carta vertical: 612 × 792 pt.
-    expect(pdf.toString('latin1')).toMatch(/\/MediaBox \[0 0 612 792\]/);
+    // Sin orientación: carta horizontal (SPEC 06).
+    expect(pdf.toString('latin1')).toMatch(CARTA_HORIZONTAL);
     if (process.env.PDF_MUESTRA === '1') {
       mkdirSync('var/pdf', { recursive: true });
       writeFileSync('var/pdf/oportunidad-muestra.pdf', pdf);
+    }
+  });
+
+  it("con 'portrait' sale en carta vertical (SPEC 06)", async () => {
+    const pdf = await pdfTrackingOportunidad(oportunidadPropuesta(), AHORA, 'portrait');
+    expect(esPdf(pdf)).toBe(true);
+    expect(pdf.toString('latin1')).toMatch(CARTA_VERTICAL);
+    if (process.env.PDF_MUESTRA === '1') {
+      mkdirSync('var/pdf', { recursive: true });
+      writeFileSync('var/pdf/oportunidad-muestra-vertical.pdf', pdf);
     }
   });
 
@@ -277,14 +291,12 @@ function campaniaMuestra(detalleExtra: OrdenCampania[] = []): ReporteCampania {
   };
 }
 
-const CARTA_VERTICAL = /\/MediaBox \[0 0 612 792\]/;
-
 describe('PDF de campaña (propuesta visual, SPEC 03)', () => {
-  it('genera la muestra en carta vertical y con Roboto Mono', async () => {
+  it('genera la muestra en carta horizontal por defecto y con Roboto Mono', async () => {
     const pdf = await pdfTrackingCampania(campaniaMuestra(), AHORA);
     const contenido = pdf.toString('latin1');
     expect(esPdf(pdf)).toBe(true);
-    expect(contenido).toMatch(CARTA_VERTICAL);
+    expect(contenido).toMatch(CARTA_HORIZONTAL);
     expect(contenido).toMatch(/\/BaseFont \/[A-Z]{6}\+RobotoMono/);
     if (process.env.PDF_MUESTRA === '1') {
       mkdirSync('var/pdf', { recursive: true });
@@ -292,13 +304,23 @@ describe('PDF de campaña (propuesta visual, SPEC 03)', () => {
     }
   });
 
-  it('sin órdenes, en carta vertical', async () => {
+  it("con 'portrait' sale en carta vertical (SPEC 06)", async () => {
+    const pdf = await pdfTrackingCampania(campaniaMuestra(), AHORA, 'portrait');
+    expect(esPdf(pdf)).toBe(true);
+    expect(pdf.toString('latin1')).toMatch(CARTA_VERTICAL);
+    if (process.env.PDF_MUESTRA === '1') {
+      mkdirSync('var/pdf', { recursive: true });
+      writeFileSync('var/pdf/campania-muestra-vertical.pdf', pdf);
+    }
+  });
+
+  it('sin órdenes, en carta horizontal', async () => {
     const pdf = await pdfTrackingCampania(
       { id_campania: 1, nombre: 'Campaña', resumen: [], detalle: [] },
       AHORA,
     );
     expect(esPdf(pdf)).toBe(true);
-    expect(pdf.toString('latin1')).toMatch(CARTA_VERTICAL);
+    expect(pdf.toString('latin1')).toMatch(CARTA_HORIZONTAL);
   });
 
   it('sin pendientes (el panel no se dibuja)', async () => {
@@ -339,7 +361,7 @@ describe('PDF de campaña (propuesta visual, SPEC 03)', () => {
     ];
     const pdf = await pdfTrackingCampania(campaniaMuestra(extra), AHORA);
     expect(esPdf(pdf)).toBe(true);
-    expect(pdf.toString('latin1')).toMatch(CARTA_VERTICAL);
+    expect(pdf.toString('latin1')).toMatch(CARTA_HORIZONTAL);
   });
 });
 

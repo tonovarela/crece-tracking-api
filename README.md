@@ -62,7 +62,7 @@ Los errores de negocio conservan el campo `mensaje` de CRECE, pero ahora usan el
 | — | Los correos inválidos que vengan de la base se descartan y se reportan, en lugar de tumbar el envío |
 | — | El Excel ahora es `.xlsx` real (antes era HTML con extensión `.xls`) |
 | — | El PDF de oportunidad tiene un diseño nuevo, con indicadores de puntualidad por guía (ver [Reportes PDF](#reportes-pdf)) |
-| — | El PDF de campaña tiene un diseño nuevo en carta vertical, con días desde la recolección y panel de pendientes (ver [Reportes PDF](#reportes-pdf)) |
+| — | El PDF de campaña tiene un diseño nuevo en carta horizontal por defecto (configurable con `PDF_ORIENTACION`), con días desde la recolección y panel de pendientes (ver [Reportes PDF](#reportes-pdf)) |
 
 Lo que **no** cambia: el endpoint 1 sigue sin bandera de control (es un reporte periódico: cada llamada reenvía), el 5 no guarda que ya se envió el cierre (haría falta una columna nueva en `Campania`), y la relación campaña–órdenes sigue siendo por nombre (R16).
 
@@ -70,9 +70,11 @@ Lo que **no** cambia: el endpoint 1 sigue sin bandera de control (es un reporte 
 
 Los PDF se generan en memoria con pdfmake (`src/common/pdf.ts`) y van adjuntos en los correos. El de campaña también lo regresa el endpoint 4.
 
+Los dos salen en carta horizontal por defecto, configurable con `PDF_ORIENTACION` ([SPEC 06](specs/06-orientacion-pdf-configurable.md)). En horizontal, el ancho extra lo toma la columna de compañía, sucursal o contacto; las demás columnas no cambian.
+
 ### Oportunidad (endpoints 1 y 2)
 
-Hoja carta vertical, con el diseño de `references/propuesta.png` ([SPEC 01](specs/01-pdf-oportunidad-propuesta.md)). Cada tipo de guía (CRECE y externas) tiene su propia sección. Cuando hay ambos tipos, cada sección lleva título y la de externas empieza en página nueva.
+Hoja carta horizontal por defecto, configurable con `PDF_ORIENTACION`, con el diseño de `references/propuesta.png` ([SPEC 01](specs/01-pdf-oportunidad-propuesta.md)). Cada tipo de guía (CRECE y externas) tiene su propia sección. Cuando hay ambos tipos, cada sección lleva título y la de externas empieza en página nueva.
 
 Cada sección tiene:
 
@@ -99,7 +101,7 @@ Los números de guía y las fechas usan Roboto Mono. Los TTF y su licencia (OFL 
 
 ### Campaña (endpoints 3, 4 y 5)
 
-Hoja carta vertical, con el diseño de `references/campaña.png` ([SPEC 03](specs/03-pdf-campania-propuesta.md)). Todas las cifras se calculan desde las filas de detalle (`src/campanias/avance-campania.ts`).
+Hoja carta horizontal por defecto, configurable con `PDF_ORIENTACION`, con el diseño de `references/campaña.png` ([SPEC 03](specs/03-pdf-campania-propuesta.md)). Todas las cifras se calculan desde las filas de detalle (`src/campanias/avance-campania.ts`).
 
 - **Cabecera:** `Campaña {id}`, `Órdenes {N}` y `Recolección`, que muestra una fecha, un rango si hubo varias recolecciones, o nada si ninguna orden tiene fecha. Bajo el logo, "Corte al {fecha}".
 - **Tarjetas:**
@@ -125,6 +127,7 @@ npm install
 - `MAIL_TRANSPORT=file` (por defecto) escribe cada correo como `.eml` en `var/mail` y no envía nada. Úsalo para probar contra la base real sin mandar correos.
 - `MAIL_TRANSPORT=smtp` con `SMTP_URL=smtps://usuario%40dominio:contraseña@smtp.gmail.com:465` envía de verdad.
 - `config/destinatarios.json`: CC de oportunidades, extras por cliente CRM, vendedor por prefijo de id (`E` → Literatura), y To, CC y CC por tienda de campañas. Se valida al arrancar.
+- `PDF_ORIENTACION`: `horizontal` (por defecto) o `vertical`, para los PDF de campaña y de oportunidad. Con otro valor la app no arranca. Para cambiarla basta con reiniciar.
 
 ## Scripts
 
@@ -132,7 +135,7 @@ npm install
 npm run start:dev    # desarrollo con recarga
 npm run build && npm run start:prod
 npm test             # pruebas unitarias (servicios, guard, destinatarios, puntualidad, PDF)
-PDF_MUESTRA=1 npm test   # además escribe var/pdf/oportunidad-muestra.pdf y var/pdf/campania-muestra.pdf
+PDF_MUESTRA=1 npm test   # además escribe en var/pdf/ las muestras de oportunidad y campaña (horizontal y *-vertical.pdf)
 npm run test:e2e     # rutas HTTP con repositorios y correo simulados
 npm run lint
 ```

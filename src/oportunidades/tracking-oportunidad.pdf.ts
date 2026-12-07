@@ -17,6 +17,7 @@ import {
   tituloBloque,
   tituloSeccion,
   type ElementoAtencion,
+  type Orientacion,
   type Segmento,
 } from '../common/pdf.js';
 import { formatoFechaCorta, hoyEnCdmx } from '../common/fechas.js';
@@ -33,8 +34,6 @@ import {
   type GuiaOportunidad,
 } from './puntualidad.js';
 
-const ANCHO = anchoUtil('portrait');
-
 const COLOR_SEGMENTO: Record<ClaveSegmento, string> = {
   'entregada-a-tiempo': COLOR.verde,
   'entregada-atrasada': COLOR.ambar,
@@ -46,12 +45,15 @@ const COLOR_SEGMENTO: Record<ClaveSegmento, string> = {
 /**
  * PDF de tracking de una oportunidad (antes impresion/reporteTracking.blade.php), con el diseño
  * de references/propuesta.png (SPEC 01). Todas las cifras salen de las filas de detalle.
+ * La orientación viene de PDF_ORIENTACION (SPEC 06).
  */
 export function pdfTrackingOportunidad(
   r: ReporteOportunidad,
   ahora: Date = new Date(),
+  orientacion: Orientacion = 'landscape',
 ): Promise<Buffer> {
   const hoy = hoyEnCdmx(ahora);
+  const ancho = anchoUtil(orientacion);
   const contenido: Content[] = [];
   const hayCrece = r.guiasCrece.length > 0;
   const hayExternas = r.guiasExternas.length > 0;
@@ -62,6 +64,7 @@ export function pdfTrackingOportunidad(
       ...seccion(
         r.guiasCrece,
         hoy,
+        ancho,
         'crece',
         conTitulos ? 'Envíos CRECE' : undefined,
       ),
@@ -72,6 +75,7 @@ export function pdfTrackingOportunidad(
       ...seccion(
         r.guiasExternas,
         hoy,
+        ancho,
         'externa',
         conTitulos ? 'Envíos externos' : undefined,
         conTitulos,
@@ -98,7 +102,7 @@ export function pdfTrackingOportunidad(
     titulo: texto(r.oportunidad.nombre),
     datos,
     content: contenido,
-    orientacion: 'portrait',
+    orientacion,
     leyendaFecha: (fecha) => `Corte al ${fecha}`,
   });
 }
@@ -109,6 +113,7 @@ type TipoGuia = 'crece' | 'externa';
 function seccion(
   filas: readonly GuiaOportunidad[],
   hoy: Date,
+  ancho: number,
   tipo: TipoGuia,
   titulo?: string,
   saltoDePagina = false,
@@ -134,9 +139,9 @@ function seccion(
     color: COLOR_SEGMENTO[s.clave],
   }));
   const separacion = 14;
-  const anchoPanel = Math.round(ANCHO * 0.4);
+  const anchoPanel = Math.round(ancho * 0.4);
   const anchoBarra =
-    atencion.length > 0 ? ANCHO - anchoPanel - separacion : ANCHO;
+    atencion.length > 0 ? ancho - anchoPanel - separacion : ancho;
   const barra = barraConConteo(
     'Puntualidad de entrega',
     `Base: ${t.total} guías`,
@@ -174,7 +179,7 @@ function seccion(
           acento: t.conAtraso > 0,
         },
       ],
-      ANCHO,
+      ancho,
     ),
     atencion.length > 0
       ? {
