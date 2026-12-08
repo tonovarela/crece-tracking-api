@@ -1,6 +1,6 @@
 # SPEC 07 — PDF de tracking de oportunidad con portada de resumen y detalle agrupado
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 01, SPEC 06
 > **Fecha:** 2026-12-07
 > **Objetivo:** Rediseñar el PDF de tracking de oportunidad para que se parezca lo más posible a `references/nuevo/oportunidad.png` (portada) y `references/nuevo/detalle_oportunidad.png` (detalle).
