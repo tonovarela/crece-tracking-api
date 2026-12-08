@@ -1,41 +1,52 @@
 import type { Content, TableCell } from 'pdfmake/interfaces.js';
 import {
-  ALTO_CABECERA_COLUMNAS,
-  ALTO_INDICADORES_UNIDOS,
+  ALTO_BANNER,
+  ALTO_CABECERA_OSCURA,
+  ALTO_TARJETAS_BORDE,
   ALTO_TITULO_SECCION,
-  altoColumnaResumen,
+  altoColumnaResumenMarca,
+  altoPanelAtencionMarca,
   altoUtil,
   anchoUtil,
+  bannerResumen,
+  barraTransportista,
   celdaDoble,
   COLOR,
-  columnasCuadros,
-  cuadrosPuntualidad,
+  COLUMNAS_CUADROS_MARCA,
+  cuadrosPuntualidadMarca,
   encabezadoDetalle,
-  etiquetaVersalitas,
-  filaTransportista,
+  etiquetaMono,
   formatoPct,
   generarPdf,
-  indicadoresUnidos,
-  LADOS_CUADRO,
+  indicadoresConBorde,
+  LADOS_CUADRO_MARCA,
+  ladoCuadroMarca,
+  MARCA,
   nombrePaqueteria,
-  notaResumen,
-  panelAtencionConLinea,
+  notaLecturaRapida,
+  panelAtencionMarca,
   pastilla,
   porcentaje,
-  separador,
+  separadorMarca,
   tablaDetalleAgrupada,
   texto,
   textoMono,
   tituloSeccion,
   type DatoCabecera,
   type Orientacion,
-  type TarjetaAtencion,
+  type Relleno,
+  type TarjetaAtencionMarca,
 } from '../common/pdf.js';
-import { formatoFechaDiaMes, hoyEnCdmx } from '../common/fechas.js';
+import {
+  formatoFechaCorte,
+  formatoFechaDiaMes,
+  hoyEnCdmx,
+} from '../common/fechas.js';
 import type { ReporteOportunidad } from './oportunidad.types.js';
 import {
   clasificarGuia,
   diasRetraso,
+  escalaComun,
   gruposTabla,
   guiasAtencion,
   lineasTiempo,
@@ -43,7 +54,10 @@ import {
   porTransportista,
   repartirCuadros,
   segmentosPuntualidad,
+  siguientePaso,
+  subtituloBanner,
   tarjetas,
+  titularBanner,
   type ClaveSegmento,
   type GrupoTabla,
   type GuiaClasificada,
@@ -51,18 +65,19 @@ import {
   type LineaTiempo,
 } from './puntualidad.js';
 
-const COLOR_SEGMENTO: Record<ClaveSegmento, string> = {
-  'entregada-a-tiempo': COLOR.verde,
-  'entregada-atrasada': COLOR.ambar,
-  'transito-a-tiempo': COLOR.azul,
-  'transito-atrasada': COLOR.rojo,
+/** Colores de los segmentos con la paleta de marca (SPEC 08); "en tránsito atrasada" va rayada. */
+const RELLENO_SEGMENTO: Record<ClaveSegmento, Relleno> = {
+  'entregada-a-tiempo': MARCA.verde,
+  'entregada-atrasada': MARCA.amarillo,
+  'transito-a-tiempo': MARCA.marino,
+  'transito-atrasada': 'rayado',
   otros: COLOR.gris,
 };
 
 const COLOR_GRUPO: Record<GrupoTabla, string> = {
-  incidencia: COLOR.rojoTexto,
-  'con-atraso': COLOR.rojoTexto,
-  'a-tiempo': COLOR.verdeTexto,
+  incidencia: MARCA.rojoTexto,
+  'con-atraso': MARCA.rojoTexto,
+  'a-tiempo': MARCA.verdeTexto,
   otros: COLOR.suave,
 };
 
@@ -75,9 +90,10 @@ const plural = (n: number, uno: string, varios: string) =>
   n === 1 ? uno : varios;
 
 /**
- * PDF de tracking de una oportunidad (antes impresion/reporteTracking.blade.php), con el diseño
- * de references/nuevo/ (SPEC 07): por cada tipo de guía, una portada de resumen y el detalle
- * agrupado en página aparte. Todas las cifras salen de las filas de detalle (SPEC 01).
+ * PDF de tracking de una oportunidad (antes impresion/reporteTracking.blade.php). Por cada tipo de
+ * guía, una portada de resumen y el detalle agrupado en página aparte (SPEC 07), con el diseño de
+ * references/nuevo/propuesta_dark.png (SPEC 08): cabecera oscura en la página 1, paleta de marca y
+ * pie de marca en todas. Todas las cifras salen de las filas de detalle (SPEC 01).
  * La orientación viene de PDF_ORIENTACION (SPEC 06).
  */
 export function pdfTrackingOportunidad(
@@ -91,11 +107,12 @@ export function pdfTrackingOportunidad(
   const hayCrece = r.guiasCrece.length > 0;
   const hayExternas = r.guiasExternas.length > 0;
   const conTitulos = hayCrece && hayExternas;
-  // Alto para la columna de resumen de cada portada: la hoja menos tarjetas, cabecera y título.
+  // Alto para la columna de resumen de cada portada: la hoja menos banner, tarjetas, cabecera y título.
   const disponible = (conCabecera: boolean) =>
     altoUtil(orientacion) -
-    ALTO_INDICADORES_UNIDOS -
-    (conCabecera ? ALTO_CABECERA_COLUMNAS : 0) -
+    ALTO_BANNER -
+    ALTO_TARJETAS_BORDE -
+    (conCabecera ? ALTO_CABECERA_OSCURA : 0) -
     (conTitulos ? ALTO_TITULO_SECCION : 0);
 
   const nombre = texto(r.oportunidad.nombre);
@@ -132,7 +149,7 @@ export function pdfTrackingOportunidad(
         titulo: conTitulos ? 'Envíos externos' : undefined,
         subtitulo,
         saltoDePagina: conTitulos,
-        // Solo la primera portada lleva la cabecera de generarPdf.
+        // Solo la primera portada lleva la cabecera oscura.
         altoResumen: disponible(!hayCrece),
       }),
     );
@@ -155,8 +172,12 @@ export function pdfTrackingOportunidad(
     datos,
     content: contenido,
     orientacion,
-    estiloDatos: 'columnas',
     corte: hoy,
+    tema: 'oscuro',
+    pieDerecho: [
+      ...(orden ? [`Orden ${orden}`] : []),
+      `Corte ${formatoFechaCorte(hoy)}`,
+    ].join(' · '),
   });
 }
 
@@ -208,7 +229,7 @@ function portada(
   const izquierda = columnaResumen(
     guias,
     anchoColumna,
-    ladoCuadros(guias, anchoColumna, altoResumen),
+    medidaResumen(guias, anchoColumna, altoResumen),
   );
   const cuerpo: Content = hayAtencion
     ? {
@@ -217,7 +238,9 @@ function portada(
           { width: anchoColumna, stack: izquierda },
           {
             width: anchoColumna,
-            stack: [columnaAtencion(atencion, hoy, tipo, anchoColumna)],
+            stack: [
+              columnaAtencion(atencion, hoy, tipo, anchoColumna, altoResumen),
+            ],
           },
         ],
       }
@@ -227,31 +250,43 @@ function portada(
     ...(titulo
       ? [tituloSeccion(titulo, `${t.total} guías`, saltoDePagina)]
       : []),
-    indicadoresUnidos(
+    bannerResumen(
+      {
+        titular: titularBanner(guias),
+        subtitulo: subtituloBanner(guias),
+        alerta: hayAtencion
+          ? `${atencion.length} ${plural(atencion.length, 'guía', 'guías')} sin confirmar entrega`
+          : undefined,
+      },
+      ancho,
+    ),
+    indicadoresConBorde(
       [
         {
           etiqueta: 'Guías',
           valor: String(t.total),
           nota: t.paqueterias.map((p) => `${p.nombre} ${p.guias}`).join(' · '),
+          acento: 'marino',
         },
         {
           etiqueta: 'Entregadas',
           valor: String(t.entregadas),
           complemento: formatoPct(porcentaje(t.entregadas, t.total)),
           nota: notaEntregadas,
+          acento: 'marino',
         },
         {
           etiqueta: 'A tiempo',
           valor: formatoPct(porcentaje(t.aTiempo, t.total)),
           nota: `${t.aTiempo} de ${t.total} guías`,
-          fondo: 'verde',
+          acento: 'verde',
         },
         {
           etiqueta: 'Con atraso',
           valor: String(t.conAtraso),
           complemento: formatoPct(porcentaje(t.conAtraso, t.total)),
           nota: `${t.atrasoEntregadas} ${plural(t.atrasoEntregadas, 'entregada', 'entregadas')} · ${t.atrasoTransito} en tránsito`,
-          fondo: t.conAtraso > 0 ? 'rojo' : undefined,
+          acento: t.conAtraso > 0 ? 'rojo' : 'gris',
         },
       ],
       ancho,
@@ -260,121 +295,129 @@ function portada(
   ];
 }
 
-/** Cuadros de la gráfica principal y de cada transportista con un lado dado (misma escala). */
-function repartoCuadros(
-  guias: readonly GuiaClasificada[],
-  ancho: number,
-  lado: number,
-) {
-  const segmentos = segmentosPuntualidad(guias);
-  const columnas = columnasCuadros(ancho, lado);
-  const cuadros = repartirCuadros(segmentos, columnas);
-  const transportistas = porTransportista(guias).map((p) => ({
-    ...p,
-    cuadros: repartirCuadros(p.segmentos, columnas, cuadros.guiasPorCuadro),
-  }));
-  return { segmentos, cuadros, transportistas };
-}
-
 /**
- * Lado de los cuadros: el mayor de LADOS_CUADRO con el que la columna de resumen cabe en
- * `disponible` pt; si ni el menor cabe, el menor (SPEC 07, Riesgos).
+ * Lado de los cuadros y si va la caja "Lectura rápida" para que la columna de resumen quepa en
+ * `disponible` pt (SPEC 07, Riesgos; SPEC 08):
+ * 1. el lado que llena 10 columnas (con tope) o, si no cabe, el mayor de LADOS_CUADRO_MARCA;
+ * 2. si ni con el menor cabe la caja, se omite (el subtítulo del banner ya resume los retrasos);
+ * 3. si aun así no cabe, el lado menor sin caja.
  */
-export function ladoCuadros(
+export function medidaResumen(
   guias: readonly GuiaClasificada[],
   ancho: number,
   disponible: number,
-): number {
+): { lado: number; conNota: boolean } {
+  const segmentos = segmentosPuntualidad(guias);
+  const cuadros = repartirCuadros(segmentos, COLUMNAS_CUADROS_MARCA);
+  const maximo = ladoCuadroMarca(ancho);
+  const lados = [maximo, ...LADOS_CUADRO_MARCA.filter((l) => l < maximo)];
   const nota = notaRetrasos(guias);
-  const total = guias.length;
-  for (const lado of LADOS_CUADRO) {
-    const { segmentos, cuadros, transportistas } = repartoCuadros(
-      guias,
-      ancho,
-      lado,
-    );
-    const alto = altoColumnaResumen({
-      ancho,
-      lado,
-      cuadros: cuadros.segmentos.reduce((s, x) => s + x.cuadros, 0),
-      leyenda: segmentos.map((s) => ({
-        conteo: `${s.valor}  ${formatoPct(porcentaje(s.valor, total))}`,
-        etiqueta: s.etiqueta,
-      })),
-      transportistas: transportistas.map((p) =>
-        p.cuadros.segmentos.reduce((s, x) => s + x.cuadros, 0),
-      ),
-      nota,
-    });
-    if (alto <= disponible) return lado;
+  const medidas = {
+    ancho,
+    cuadros: cuadros.segmentos.reduce((s, x) => s + x.cuadros, 0),
+    etiquetas: segmentos.map((s) => s.etiqueta),
+    transportistas: porTransportista(guias).length,
+  };
+  for (const conNota of nota ? [true, false] : [false]) {
+    for (const lado of lados) {
+      const alto = altoColumnaResumenMarca({
+        ...medidas,
+        lado,
+        nota: conNota ? nota : null,
+      });
+      if (alto <= disponible) return { lado, conNota };
+    }
   }
-  return LADOS_CUADRO[LADOS_CUADRO.length - 1];
+  return { lado: lados[lados.length - 1], conNota: false };
 }
 
-/** Puntualidad en cuadros, desglose por transportista y nota de retrasos. */
+/** Puntualidad en cuadros, barras por transportista y "Lectura rápida". */
 function columnaResumen(
   guias: GuiaClasificada[],
   ancho: number,
-  lado: number,
+  { lado, conNota }: { lado: number; conNota: boolean },
 ): Content[] {
-  const { segmentos, cuadros, transportistas } = repartoCuadros(
-    guias,
-    ancho,
-    lado,
-  );
-  const nota = notaRetrasos(guias);
+  const segmentos = segmentosPuntualidad(guias);
+  const cuadros = repartirCuadros(segmentos, COLUMNAS_CUADROS_MARCA);
+  const nota = conNota ? notaRetrasos(guias) : null;
 
   return [
-    cuadrosPuntualidad(
+    cuadrosPuntualidadMarca(
       'Puntualidad de entrega',
       segmentos.map((s, i) => ({
         etiqueta: s.etiqueta,
         valor: s.valor,
-        color: COLOR_SEGMENTO[s.clave],
+        relleno: RELLENO_SEGMENTO[s.clave],
         cuadros: cuadros.segmentos[i].cuadros,
       })),
       cuadros.guiasPorCuadro,
       ancho,
       lado,
     ),
-    separador(ancho, [0, 12, 0, 10]),
-    etiquetaVersalitas('Por transportista'),
-    ...transportistas.map((p) =>
-      filaTransportista(
+    separadorMarca(ancho),
+    etiquetaMono('Por transportista'),
+    ...porTransportista(guias).map((p) =>
+      barraTransportista(
         {
           nombre: p.nombre,
           guias: p.guias,
           pctATiempo: p.pctATiempo,
-          colorPct: p.conAtraso === 0 ? COLOR.verdeTexto : COLOR.rojoTexto,
-          segmentos: p.segmentos.map((s, i) => ({
-            color: COLOR_SEGMENTO[s.clave],
-            cuadros: p.cuadros.segmentos[i].cuadros,
+          colorPct: p.conAtraso === 0 ? MARCA.verdeTexto : MARCA.rojoTexto,
+          segmentos: p.segmentos.map((s) => ({
+            valor: s.valor,
+            relleno: RELLENO_SEGMENTO[s.clave],
           })),
         },
         ancho,
-        lado,
       ),
     ),
-    ...(nota ? [notaResumen(nota, ancho)] : []),
+    ...(nota ? [notaLecturaRapida(nota, ancho)] : []),
   ];
 }
 
-/** "Requiere atención": hasta 3 tarjetas con línea de tiempo y la leyenda de la escala. */
+/**
+ * "Requiere atención": hasta 3 tarjetas con línea de tiempo y la leyenda de la escala común.
+ * Solo van las tarjetas que caben en `disponible` pt (al menos una); las demás se suman a
+ * "y N más" y siguen en la tabla con fondo rojo (SPEC 08, Riesgos).
+ */
 function columnaAtencion(
   atencion: GuiaClasificada[],
   hoy: Date,
   tipo: TipoGuia,
   ancho: number,
+  disponible: number,
 ): Content {
-  const visibles = atencion.slice(0, MAX_ATENCION);
-  const lineas = lineasTiempo(visibles, hoy);
-  const escala = lineas.find((l) => l !== null)?.escala;
-  return panelAtencionConLinea(
+  const panel = (visibles: GuiaClasificada[]) => {
+    const lineas = lineasTiempo(visibles, hoy);
+    const escala = escalaComun(visibles, hoy);
+    return {
+      tarjetas: visibles.map((g, i) =>
+        tarjetaAtencion(g, lineas[i], hoy, tipo),
+      ),
+      opciones: {
+        restantes: atencion.length - visibles.length,
+        escala: escala && {
+          desde: formatoFechaDiaMes(escala.desde),
+          hasta: formatoFechaDiaMes(escala.hasta),
+          dias: escala.dias,
+        },
+      },
+    };
+  };
+  let elegido = panel(atencion.slice(0, 1));
+  for (let n = Math.min(MAX_ATENCION, atencion.length); n > 1; n--) {
+    const p = panel(atencion.slice(0, n));
+    if (altoPanelAtencionMarca(p.tarjetas, ancho, p.opciones) <= disponible) {
+      elegido = p;
+      break;
+    }
+  }
+  return panelAtencionMarca(
     'Requiere atención',
-    `${atencion.length} ${plural(atencion.length, 'guía', 'guías')} sin confirmar entrega`,
-    visibles.map((g, i) => tarjetaAtencion(g, lineas[i], hoy, tipo)),
+    'Ordenadas por días de retraso',
+    elegido.tarjetas,
     ancho,
-    { restantes: atencion.length - visibles.length, escala },
+    elegido.opciones,
   );
 }
 
@@ -383,18 +426,15 @@ function tarjetaAtencion(
   linea: LineaTiempo | null,
   hoy: Date,
   tipo: TipoGuia,
-): TarjetaAtencion {
+): TarjetaAtencionMarca {
   const retraso = diasRetraso(g);
   const lugar = tipo === 'crece' && g.tienda ? `Tienda ${g.tienda} · ` : '';
   return {
     nombre: g.lugar || 'Sin dato',
     etiqueta:
       retraso > 0
-        ? {
-            texto: `+${retraso} ${plural(retraso, 'día', 'días')}`,
-            tono: 'rojoSolido',
-          }
-        : { texto: 'Incidencia', tono: 'rojoSolido' },
+        ? { valor: `+${retraso}`, unidad: plural(retraso, 'día', 'días') }
+        : { valor: 'Incidencia' },
     detalle: [
       { text: `${lugar}${nombrePaqueteria(g.paqueteria)} ` },
       { text: g.numeroGuia || '—', mono: true },
@@ -407,18 +447,17 @@ function tarjetaAtencion(
         : null,
       hoy: formatoFechaDiaMes(hoy),
     },
-    resumen: [
-      ...(linea
-        ? [
-            {
-              text: `${linea.diasTransito} ${plural(linea.diasTransito, 'día', 'días')} en tránsito`,
-              bold: true,
-            },
-            { text: ' · ' },
-          ]
-        : []),
-      { text: 'Sin confirmación de entrega', color: COLOR.rojoTexto },
-    ],
+    resumen: linea
+      ? [
+          {
+            text: `${linea.diasTransito} ${plural(linea.diasTransito, 'día', 'días')} en tránsito`,
+            bold: true,
+          },
+          { text: ' · ' },
+          { text: 'sin confirmación de entrega', color: MARCA.rojoTexto },
+        ]
+      : [{ text: 'Sin confirmación de entrega', color: MARCA.rojoTexto }],
+    accion: siguientePaso(g),
   };
 }
 
@@ -441,7 +480,7 @@ function detalle(
         color: COLOR_GRUPO[g.grupo],
         filas: g.guias,
       })),
-      (g) => (g.requiereAtencion ? COLOR.rojoFila : undefined),
+      (g) => (g.requiereAtencion ? MARCA.rojoFondo : undefined),
     ),
   ];
 }
@@ -451,11 +490,13 @@ function celdaEstado(g: GuiaClasificada): TableCell {
   const p =
     g.pastilla.texto === 'Atrasada'
       ? entregada
-        ? pastilla('Atrasada', 'ambarSuave', { borde: COLOR.ambar })
-        : pastilla('Atrasada', 'rojoSolido')
+        ? pastilla('Atrasada', 'marcaAmarillo', { borde: MARCA.amarilloBorde })
+        : pastilla('Atrasada', 'marcaRojo')
       : g.pastilla.texto === 'Incidencia'
-        ? pastilla('Incidencia', 'rojoSolido')
-        : pastilla(g.pastilla.texto, g.pastilla.tono);
+        ? pastilla('Incidencia', 'marcaRojo')
+        : g.pastilla.texto === 'A tiempo'
+          ? pastilla('A tiempo', 'marcaVerde')
+          : pastilla(g.pastilla.texto, g.pastilla.tono);
   return celdaDoble(p, g.subestado);
 }
 
@@ -469,7 +510,7 @@ function celdaVsProgramada(g: GuiaClasificada): TableCell {
           text: `+${vs.dias} d`,
           bold: true,
           color:
-            g.grupo === 'entregada-atrasada' ? COLOR.ambarTexto : COLOR.rojo,
+            g.grupo === 'entregada-atrasada' ? MARCA.amarilloTexto : MARCA.rojo,
         },
         'retraso',
       );
@@ -478,7 +519,7 @@ function celdaVsProgramada(g: GuiaClasificada): TableCell {
         {
           text: `−${Math.abs(vs.dias)} d`,
           bold: true,
-          color: COLOR.verdeTexto,
+          color: MARCA.verdeTexto,
         },
         'antes',
       );
@@ -488,7 +529,7 @@ function celdaVsProgramada(g: GuiaClasificada): TableCell {
         'en fecha',
       );
     case 'faltan':
-      return { text: `faltan ${vs.dias} d`, bold: true, color: COLOR.azul };
+      return { text: `faltan ${vs.dias} d`, bold: true, color: MARCA.marino };
   }
 }
 
@@ -501,7 +542,7 @@ function celdaEntrega(g: GuiaClasificada): TableCell {
   }
   return g.requiereAtencion
     ? celdaDoble(
-        { text: 'Sin entregar', color: COLOR.rojo, bold: true },
+        { text: 'Sin entregar', color: MARCA.rojo, bold: true },
         'Sin confirmación',
       )
     : celdaDoble({ text: 'Sin entregar', color: COLOR.suave }, '—');

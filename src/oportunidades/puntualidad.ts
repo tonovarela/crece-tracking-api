@@ -1,5 +1,5 @@
 import { diferenciaDias } from '../common/fechas.js';
-import { nombrePaqueteria } from '../common/pdf.js';
+import { formatoPct, nombrePaqueteria, porcentaje } from '../common/pdf.js';
 import type { GuiaCreceRow, GuiaExternaRow } from './oportunidad.types.js';
 
 /**
@@ -418,18 +418,33 @@ const enumerar = (partes: string[]) =>
     : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
 
 /**
+ * Retrasos por paquetería (de más a menos) y paqueterías con todas sus guías entregadas a tiempo.
+ * Base de la nota de retrasos (SPEC 07) y del subtítulo del banner (SPEC 08).
+ */
+function cuentasRetrasos(guias: readonly GuiaClasificada[]) {
+  const paqueterias = guiasPorPaqueteria(guias);
+  const retrasos = paqueterias
+    .map((p) => ({ nombre: p.nombre, n: p.guias.filter(esAtraso).length }))
+    .filter((p) => p.n > 0)
+    .sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre));
+  const puntuales = paqueterias.filter((p) =>
+    p.guias.every((g) => g.grupo === 'entregada-a-tiempo'),
+  );
+  return {
+    retrasos,
+    total: retrasos.reduce((s, p) => s + p.n, 0),
+    puntuales,
+  };
+}
+
+/**
  * Nota de la portada: de qué paqueterías son los retrasos y cuáles entregaron todo a tiempo.
  * `null` si no hay retrasos (la caja no se dibuja).
  */
 export function notaRetrasos(
   guias: readonly GuiaClasificada[],
 ): ParteNota[] | null {
-  const paqueterias = guiasPorPaqueteria(guias);
-  const retrasos = paqueterias
-    .map((p) => ({ nombre: p.nombre, n: p.guias.filter(esAtraso).length }))
-    .filter((p) => p.n > 0)
-    .sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre));
-  const total = retrasos.reduce((s, p) => s + p.n, 0);
+  const { retrasos, total, puntuales } = cuentasRetrasos(guias);
   if (total === 0) return null;
 
   const partes: ParteNota[] =
@@ -453,9 +468,6 @@ export function notaRetrasos(
           },
         ];
 
-  const puntuales = paqueterias.filter((p) =>
-    p.guias.every((g) => g.grupo === 'entregada-a-tiempo'),
-  );
   if (puntuales.length === 1) {
     const { nombre, guias: lista } = puntuales[0];
     partes.push({
@@ -554,4 +566,85 @@ export function gruposTabla(
       guias: lista,
     };
   }).filter((g) => g.guias.length > 0);
+}
+
+// ---------------------------------------------------------------------------
+// Portada de references/nuevo/propuesta_dark.png (SPEC 08).
+// ---------------------------------------------------------------------------
+
+/**
+ * Titular del banner: "16 de 19 guías llegaron a tiempo". Si alguna guía a tiempo sigue en
+ * tránsito, "van a tiempo" (no se afirma que llegó una guía que no ha llegado).
+ */
+export function titularBanner(guias: readonly GuiaClasificada[]): string {
+  const t = tarjetas(guias);
+  const enCamino = guias.some((g) => g.grupo === 'transito-a-tiempo');
+  const verbo = enCamino
+    ? t.aTiempo === 1
+      ? 'va'
+      : 'van'
+    : t.aTiempo === 1
+      ? 'llegó'
+      : 'llegaron';
+  return `${t.aTiempo} de ${t.total} ${t.total === 1 ? 'guía' : 'guías'} ${verbo} a tiempo`;
+}
+
+/**
+ * Subtítulo del banner: versión corta de la nota de retrasos, p. ej.
+ * "Los 3 retrasos son de FedEx · Flete entregó el 100% en fecha".
+ */
+export function subtituloBanner(guias: readonly GuiaClasificada[]): string {
+  const { retrasos, total, puntuales } = cuentasRetrasos(guias);
+  if (total === 0) {
+    const entregadas = tarjetas(guias).entregadas;
+    return `Sin retrasos · ${formatoPct(porcentaje(entregadas, guias.length))} entregadas`;
+  }
+  const partes = [
+    retrasos.length === 1
+      ? total === 1
+        ? `El retraso es de ${retrasos[0].nombre}`
+        : `Los ${total} retrasos son de ${retrasos[0].nombre}`
+      : `Retrasos: ${retrasos.map((p) => `${p.nombre} ${p.n}`).join(' · ')}`,
+  ];
+  if (puntuales.length > 0) {
+    partes.push(
+      `${enumerar(puntuales.map((p) => p.nombre))} ${
+        puntuales.length === 1 ? 'entregó' : 'entregaron'
+      } el 100% en fecha`,
+    );
+  }
+  return partes.join(' · ');
+}
+
+/** Texto del botón "Siguiente paso" de una tarjeta de atención (en tránsito atrasada o incidencia). */
+export function siguientePaso(g: GuiaClasificada): string {
+  if (g.grupo === 'incidencia') return 'Revisar incidencia';
+  return g.paqueteria
+    ? `Contactar a ${nombrePaqueteria(g.paqueteria)}`
+    : 'Contactar a la paquetería';
+}
+
+export interface EscalaComun {
+  /** Recolección más antigua de las tarjetas con línea de tiempo. */
+  desde: Date;
+  hasta: Date;
+  /** Igual a LineaTiempo.escala. */
+  dias: number;
+}
+
+/**
+ * Escala común de las líneas de tiempo para la leyenda ("23 nov → 8 dic (15 días)").
+ * `null` si ninguna guía tiene fecha de recolección.
+ */
+export function escalaComun(
+  guias: readonly GuiaClasificada[],
+  hoy: Date,
+): EscalaComun | null {
+  const recolecciones = guias
+    .map((g) => g.fechaRecoleccion)
+    .filter((f): f is Date => f !== null);
+  if (recolecciones.length === 0) return null;
+  const desde = recolecciones.reduce((a, b) => (b < a ? b : a));
+  const linea = lineasTiempo(guias, hoy).find((l) => l !== null);
+  return { desde, hasta: hoy, dias: linea?.escala ?? 1 };
 }

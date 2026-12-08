@@ -7,6 +7,7 @@ import { nombrePaqueteria } from '../common/pdf.js';
 import type { GuiaCreceRow, GuiaExternaRow } from './oportunidad.types.js';
 import {
   clasificarGuia,
+  escalaComun,
   gruposTabla,
   guiasAtencion,
   lineasTiempo,
@@ -15,7 +16,10 @@ import {
   porTransportista,
   repartirCuadros,
   segmentosPuntualidad,
+  siguientePaso,
+  subtituloBanner,
   tarjetas,
+  titularBanner,
   type ParteNota,
   type SegmentoPuntualidad,
 } from './puntualidad.js';
@@ -560,5 +564,122 @@ describe('gruposTabla', () => {
       ['a-tiempo', 'A tiempo · 1 guía'],
       ['otros', 'Otros estados · 1 guía'],
     ]);
+  });
+});
+
+describe('titularBanner', () => {
+  const guia = (descripcionEstado: string) =>
+    clasificarGuia(crece({ descripcionEstado }), HOY);
+
+  it('titular de la maqueta: todas las guías a tiempo ya llegaron', () => {
+    expect(titularBanner(maqueta())).toBe('16 de 19 guías llegaron a tiempo');
+  });
+
+  it('con una guía a tiempo en tránsito dice "van a tiempo"', () => {
+    expect(
+      titularBanner([
+        guia('Entregado a tiempo'),
+        guia('En transito'),
+        guia('Entregado con atraso'),
+      ]),
+    ).toBe('2 de 3 guías van a tiempo');
+  });
+
+  it('singular: "llegó" y "va"', () => {
+    expect(
+      titularBanner([guia('Entregado a tiempo'), guia('Entregado con atraso')]),
+    ).toBe('1 de 2 guías llegó a tiempo');
+    expect(titularBanner([guia('En transito')])).toBe(
+      '1 de 1 guía va a tiempo',
+    );
+  });
+});
+
+describe('subtituloBanner', () => {
+  const guia = (paqueteria: string, descripcionEstado = 'Entregado a tiempo') =>
+    clasificarGuia(
+      crece({ nombrePaqueteria: paqueteria, descripcionEstado }),
+      HOY,
+    );
+
+  it('subtítulo de la maqueta: retrasos de una paquetería y otra puntual', () => {
+    expect(subtituloBanner(maqueta())).toBe(
+      'Los 3 retrasos son de FedEx · Flete entregó el 100% en fecha',
+    );
+  });
+
+  it('un solo retraso y sin paqueterías puntuales (se omite la parte 2)', () => {
+    expect(
+      subtituloBanner([guia('FEDEX', 'Entregado con atraso'), guia('FEDEX')]),
+    ).toBe('El retraso es de FedEx');
+  });
+
+  it('retrasos de varias paqueterías y varias puntuales', () => {
+    expect(
+      subtituloBanner([
+        guia('DHL', 'Entregado con atraso'),
+        guia('FEDEX', 'En transito atrasado'),
+        guia('FEDEX', 'Entregado con atraso'),
+        guia('UPS'),
+        guia('FLETE'),
+        guia('ESTAFETA'),
+        guia('REDPACK', 'En transito'),
+      ]),
+    ).toBe(
+      'Retrasos: FedEx 2 · DHL 1 · Estafeta, Flete y UPS entregaron el 100% en fecha',
+    );
+  });
+
+  it('sin retrasos: porcentaje de entregadas', () => {
+    expect(
+      subtituloBanner([guia('FEDEX'), guia('DHL'), guia('DHL', 'En transito')]),
+    ).toBe('Sin retrasos · 66.7% entregadas');
+  });
+});
+
+describe('siguientePaso', () => {
+  it('en tránsito atrasada: contactar a la paquetería', () => {
+    expect(siguientePaso(clasificarGuia(transitoAtrasada(), HOY))).toBe(
+      'Contactar a FedEx',
+    );
+  });
+
+  it('sin paquetería', () => {
+    expect(
+      siguientePaso(
+        clasificarGuia(transitoAtrasada({ nombrePaqueteria: null }), HOY),
+      ),
+    ).toBe('Contactar a la paquetería');
+  });
+
+  it('incidencia: revisar', () => {
+    expect(
+      siguientePaso(
+        clasificarGuia(crece({ descripcionEstado: 'Incidencia' }), HOY),
+      ),
+    ).toBe('Revisar incidencia');
+  });
+});
+
+describe('escalaComun', () => {
+  it('la maqueta: de la recolección de Querétaro a hoy, 14 días al 7 dic', () => {
+    expect(escalaComun(guiasAtencion(maqueta()), HOY)).toEqual({
+      desde: d('2026-11-23'),
+      hasta: HOY,
+      dias: 14,
+    });
+  });
+
+  it('ignora las recolecciones nulas; sin ninguna es null', () => {
+    const conNula = [
+      transitoAtrasada({ fechaRecoleccion: null }),
+      transitoAtrasada({ fechaRecoleccion: d('2026-12-02') }),
+    ].map((g) => clasificarGuia(g, HOY));
+    expect(escalaComun(conNula, HOY)).toEqual({
+      desde: d('2026-12-02'),
+      hasta: HOY,
+      dias: 5,
+    });
+    expect(escalaComun([conNula[0]], HOY)).toBeNull();
   });
 });

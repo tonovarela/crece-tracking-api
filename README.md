@@ -8,15 +8,15 @@ Especificación de origen: `crece/docs/api/reporte-oportunidad-correos.md`. Los 
 
 Todas las rutas piden el header `X-API-Key` (o `?api_key=`, pensado para abrir el PDF desde un navegador), salvo `/health` y el visor en `/`.
 
-| # | Ruta | Qué hace |
-|---|---|---|
-| 1 | `GET /api/v2/reporte/oportunidad/enviarmail/enTransito` | Envía el tracking de todas las oportunidades en `Envio transito` |
-| 2 | `GET /api/v2/reporte/oportunidad/enviarCorreoEstatusTerminado/{id_oportunidad}` | Envía, una sola vez, el correo de entrega completa de una oportunidad |
-| 3 | `GET /api/v2/orden/reporte/trackingCampanias` | Envía el reporte de avance de las campañas pendientes (`id_estado` 3 o 7) |
-| 4 | `GET /api/v2/orden/reporteCampania/{id_campania}` | Regresa el PDF de tracking de una campaña (en línea) |
-| 5 | `GET /api/v2/orden/enviarReporteCampania/{id_campania}/terminado[?forzar=true]` | Envía el correo de cierre de una campaña |
-| — | `GET /health` | Liveness, sin API key ni base de datos |
-| — | `GET /` | Visor del PDF de campaña, sin API key (la llave se escribe en la página) |
+| #   | Ruta                                                                            | Qué hace                                                                  |
+| --- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 1   | `GET /api/v2/reporte/oportunidad/enviarmail/enTransito`                         | Envía el tracking de todas las oportunidades en `Envio transito`          |
+| 2   | `GET /api/v2/reporte/oportunidad/enviarCorreoEstatusTerminado/{id_oportunidad}` | Envía, una sola vez, el correo de entrega completa de una oportunidad     |
+| 3   | `GET /api/v2/orden/reporte/trackingCampanias`                                   | Envía el reporte de avance de las campañas pendientes (`id_estado` 3 o 7) |
+| 4   | `GET /api/v2/orden/reporteCampania/{id_campania}`                               | Regresa el PDF de tracking de una campaña (en línea)                      |
+| 5   | `GET /api/v2/orden/enviarReporteCampania/{id_campania}/terminado[?forzar=true]` | Envía el correo de cierre de una campaña                                  |
+| —   | `GET /health`                                                                   | Liveness, sin API key ni base de datos                                    |
+| —   | `GET /`                                                                         | Visor del PDF de campaña, sin API key (la llave se escribe en la página)  |
 
 ### Respuestas
 
@@ -26,43 +26,43 @@ Los errores de negocio conservan el campo `mensaje` de CRECE, pero ahora usan el
 { "statusCode": 409, "mensaje": "Correo enviado anteriormente" }
 ```
 
-| Endpoint | Caso | HTTP |
-|---|---|---|
-| 1 | Lote procesado (aunque haya fallidos) | 200 `{ total, enviados[], fallidos[] }` |
-| 2 | Enviado | 200 `{ mensaje: "mensaje enviado", id_oportunidad, destinatarios }` |
-| 2 | No existe | 404 `Oportunidad no existe` |
-| 2 | Ya enviado (o lo ganó otra llamada simultánea) | 409 `Correo enviado anteriormente` |
-| 2 | No está en `Envio terminado` | 409 (se desactiva con `OPORTUNIDADES_VALIDAR_ESTADO_TERMINADO=false`) |
-| 2 | Vendedor sin correo / sin destinatarios válidos | 422 |
-| 3 | Lote procesado | 200 `{ total, enviadas[], omitidas[], fallidas[] }` |
-| 4 | PDF | 200 `application/pdf` |
-| 4 | Campaña sin órdenes / id no numérico | 404 |
-| 5 | Enviado | 200 `{ mensaje: "Correo de cierre enviado", ordenes, forzado, destinatarios }` |
-| 5 | No existe | 404 `No existe información de esta campaña` |
-| 5 | Órdenes sin entregar | 409 con `pendientes` y `pendientesPorEstado` (se puede saltar con `?forzar=true`) |
-| 5 | Sin órdenes | 422 (no se envía nada) |
-| 2, 5 | El servidor SMTP rechazó el correo | 502 |
-| todas | Sin API key o inválida | 401 |
+| Endpoint | Caso                                            | HTTP                                                                              |
+| -------- | ----------------------------------------------- | --------------------------------------------------------------------------------- |
+| 1        | Lote procesado (aunque haya fallidos)           | 200 `{ total, enviados[], fallidos[] }`                                           |
+| 2        | Enviado                                         | 200 `{ mensaje: "mensaje enviado", id_oportunidad, destinatarios }`               |
+| 2        | No existe                                       | 404 `Oportunidad no existe`                                                       |
+| 2        | Ya enviado (o lo ganó otra llamada simultánea)  | 409 `Correo enviado anteriormente`                                                |
+| 2        | No está en `Envio terminado`                    | 409 (se desactiva con `OPORTUNIDADES_VALIDAR_ESTADO_TERMINADO=false`)             |
+| 2        | Vendedor sin correo / sin destinatarios válidos | 422                                                                               |
+| 3        | Lote procesado                                  | 200 `{ total, enviadas[], omitidas[], fallidas[] }`                               |
+| 4        | PDF                                             | 200 `application/pdf`                                                             |
+| 4        | Campaña sin órdenes / id no numérico            | 404                                                                               |
+| 5        | Enviado                                         | 200 `{ mensaje: "Correo de cierre enviado", ordenes, forzado, destinatarios }`    |
+| 5        | No existe                                       | 404 `No existe información de esta campaña`                                       |
+| 5        | Órdenes sin entregar                            | 409 con `pendientes` y `pendientesPorEstado` (se puede saltar con `?forzar=true`) |
+| 5        | Sin órdenes                                     | 422 (no se envía nada)                                                            |
+| 2, 5     | El servidor SMTP rechazó el correo              | 502                                                                               |
+| todas    | Sin API key o inválida                          | 401                                                                               |
 
 ## Cambios respecto a CRECE
 
-| Riesgo | Cambio |
-|---|---|
-| R1, R11 | API key obligatoria en todas las rutas |
-| R3, R13 | Los lotes (1 y 3) siguen aunque falle un elemento y reportan cada resultado |
-| R4 | Un vendedor sin correo da 422 (en el lote, un `fallido`) en lugar de un 500 |
-| R5 | El endpoint 1 regresa un resumen, no el DTO completo con datos de clientes |
-| R6 | Códigos HTTP reales; el campo `mensaje` se conserva |
-| R7 | El endpoint 2 valida el estado `Envio terminado` (configurable) |
-| R8, R10, R17 | Remitente, To de campañas, CC y contactos por tienda salen de `.env` y `config/destinatarios.json` |
-| R12 | Una campaña sin órdenes ya no responde "enviado": 422 en el 5, `omitidas` en el 3 |
-| R14 | El cierre exige que todas las órdenes estén entregadas, salvo `?forzar=true` |
-| R15 | Asuntos distintos para avance y cierre |
-| — | El endpoint 2 reserva la bandera antes de enviar (evita dobles envíos simultáneos) y la libera si el envío falla |
-| — | Los correos inválidos que vengan de la base se descartan y se reportan, en lugar de tumbar el envío |
-| — | El Excel ahora es `.xlsx` real (antes era HTML con extensión `.xls`) |
-| — | El PDF de oportunidad tiene un diseño nuevo, con indicadores de puntualidad por guía (ver [Reportes PDF](#reportes-pdf)) |
-| — | El PDF de campaña tiene un diseño nuevo en carta horizontal por defecto (configurable con `PDF_ORIENTACION`), con días desde la recolección y panel de pendientes (ver [Reportes PDF](#reportes-pdf)) |
+| Riesgo       | Cambio                                                                                                                                                                                                |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1, R11      | API key obligatoria en todas las rutas                                                                                                                                                                |
+| R3, R13      | Los lotes (1 y 3) siguen aunque falle un elemento y reportan cada resultado                                                                                                                           |
+| R4           | Un vendedor sin correo da 422 (en el lote, un `fallido`) en lugar de un 500                                                                                                                           |
+| R5           | El endpoint 1 regresa un resumen, no el DTO completo con datos de clientes                                                                                                                            |
+| R6           | Códigos HTTP reales; el campo `mensaje` se conserva                                                                                                                                                   |
+| R7           | El endpoint 2 valida el estado `Envio terminado` (configurable)                                                                                                                                       |
+| R8, R10, R17 | Remitente, To de campañas, CC y contactos por tienda salen de `.env` y `config/destinatarios.json`                                                                                                    |
+| R12          | Una campaña sin órdenes ya no responde "enviado": 422 en el 5, `omitidas` en el 3                                                                                                                     |
+| R14          | El cierre exige que todas las órdenes estén entregadas, salvo `?forzar=true`                                                                                                                          |
+| R15          | Asuntos distintos para avance y cierre                                                                                                                                                                |
+| —            | El endpoint 2 reserva la bandera antes de enviar (evita dobles envíos simultáneos) y la libera si el envío falla                                                                                      |
+| —            | Los correos inválidos que vengan de la base se descartan y se reportan, en lugar de tumbar el envío                                                                                                   |
+| —            | El Excel ahora es `.xlsx` real (antes era HTML con extensión `.xls`)                                                                                                                                  |
+| —            | El PDF de oportunidad tiene un diseño nuevo, con indicadores de puntualidad por guía (ver [Reportes PDF](#reportes-pdf))                                                                              |
+| —            | El PDF de campaña tiene un diseño nuevo en carta horizontal por defecto (configurable con `PDF_ORIENTACION`), con días desde la recolección y panel de pendientes (ver [Reportes PDF](#reportes-pdf)) |
 
 Lo que **no** cambia: el endpoint 1 sigue sin bandera de control (es un reporte periódico: cada llamada reenvía), el 5 no guarda que ya se envió el cierre (haría falta una columna nueva en `Campania`), y la relación campaña–órdenes sigue siendo por nombre (R16).
 
@@ -74,11 +74,17 @@ Los dos salen en carta horizontal por defecto, configurable con `PDF_ORIENTACION
 
 ### Oportunidad (endpoints 1 y 2)
 
-Hoja carta horizontal por defecto, configurable con `PDF_ORIENTACION`, con el diseño de `references/nuevo/` ([SPEC 07](specs/07-pdf-oportunidad-resumen-detalle.md), que sustituye el diseño de la [SPEC 01](specs/01-pdf-oportunidad-propuesta.md)). Cada tipo de guía (CRECE y externas) tiene su portada y su detalle, cada uno en página nueva. Cuando hay ambos tipos, el orden es portada CRECE, detalle CRECE, portada externas y detalle externas, y cada parte lleva título.
+Hoja carta horizontal por defecto, configurable con `PDF_ORIENTACION`. La portada tiene el diseño de `references/nuevo/propuesta_dark.png` ([SPEC 08](specs/08-pdf-oportunidad-portada-oscura.md)) y el detalle, el de `references/nuevo/detalle_oportunidad.png` ([SPEC 07](specs/07-pdf-oportunidad-resumen-detalle.md), que sustituye el diseño de la [SPEC 01](specs/01-pdf-oportunidad-propuesta.md)). Todo el PDF usa la paleta de marca (azul marino, amarillo, rojo y verde) y el pie "Litoprocess · impresos + soluciones · Logística" con orden, corte y página. Cada tipo de guía (CRECE y externas) tiene su portada y su detalle, cada uno en página nueva. Cuando hay ambos tipos, el orden es portada CRECE, detalle CRECE, portada externas y detalle externas, y cada parte lleva título.
 
-La cabecera muestra Cliente, Orden y Vendedor en columnas y, bajo el logo, "Corte al {fecha}".
+La página 1 lleva una cabecera negra de lado a lado: el título de la oportunidad, Cliente, Orden y Vendedor en columnas, el logo blanco y la pastilla amarilla "Corte al {fecha}". Debajo va la franja de 4 colores de marca. El logo se lee de `assets/logo-litoprocess-blanco.png` (copia de `https://servicios.litoprocess.com/flujo-caja/brand/isotipo-negativo.png`). Si el archivo no existe, se dibuja un recuadro con "Litoprocess" y el log lo avisa al arrancar.
 
-- **Portada:** cuatro tarjetas unidas (Guías, Entregadas, A tiempo y Con atraso). Debajo, a la izquierda, la puntualidad en cuadros (1 cuadro = 1 guía; si no caben en 5 filas, cada cuadro vale N guías, y si la portada no cabe en una página, los cuadros se hacen más chicos), el desglose por transportista y una nota sobre de qué paqueterías son los retrasos. A la derecha, "Requiere atención": hasta 3 guías en tránsito atrasadas o con incidencia, con una línea de tiempo de recolección, programada y hoy en escala común, y una línea "y N más".
+- **Portada:**
+  - Un banner con el titular ("16 de 19 guías llegaron a tiempo", o "van a tiempo" si alguna guía a tiempo sigue en tránsito), un subtítulo con de qué paqueterías son los retrasos y la alerta de guías sin confirmar entrega.
+  - Cuatro tarjetas con borde superior de color: Guías, Entregadas, A tiempo y Con atraso.
+  - A la izquierda, la puntualidad en cuadros, 10 por fila. Hasta 50 guías, ■ = 1 guía; con más, cada cuadro vale N guías, y si la portada no cabe en una página, los cuadros se hacen más chicos. "En tránsito atrasada" va rayada.
+  - Debajo, una barra por transportista y la caja "Lectura rápida".
+  - A la derecha, "Requiere atención": hasta 3 guías en tránsito atrasadas o con incidencia, con una línea de tiempo de recolección, programada y hoy en escala común, y el botón "Siguiente paso" ("Contactar a {paquetería}" o "Revisar incidencia"). Si hay más, se agrega la línea "y N más".
+  - La portada siempre cabe en una página. En horizontal solo van las tarjetas de atención que caben, y el resto se suma a "y N más". Si la caja "Lectura rápida" no cabe ni con los cuadros al mínimo, se omite.
 - **Detalle de guías:** página con encabezado propio y la tabla agrupada en Incidencia, Con atraso, A tiempo y Otros estados (sin los grupos vacíos). Muestra el estado, la sucursal y tienda (en externas, el contacto), la guía y su paquetería, las fechas de recolección y programada, la de entrega con quién recibió, y las columnas **Días** y **Vs. Prog.**
 
 Todas las cifras se calculan desde las filas de detalle (`src/oportunidades/puntualidad.ts`), no desde los SP `sp_resumenTrackingOportunidad`. Así, tarjetas, cuadros, transportistas, panel y tabla siempre cuadran entre sí.
@@ -89,7 +95,7 @@ Todas las cifras se calculan desde las filas de detalle (`src/oportunidades/punt
 - **Vs. Prog.:** en las entregadas, la entrega contra la fecha programada ("−N d antes", "0 d en fecha", "+N d retraso"). En tránsito, "+N d retraso" si ya pasó la fecha programada y "faltan N d" si aún no.
 - Sin la fecha necesaria se muestra "—".
 
-Las fechas se escriben "23 nov". Los números de guía y de orden usan Roboto Mono (en campaña, también las fechas). Los TTF y su licencia (OFL 1.1) están en `assets/fonts/` y deben desplegarse junto con `dist/`.
+Las fechas se escriben "23 nov". Los números de guía y de orden, las cifras de las tarjetas y las fechas de las líneas de tiempo usan Roboto Mono (en campaña, también las fechas). Los TTF y su licencia (OFL 1.1) están en `assets/fonts/` y deben desplegarse junto con `dist/`.
 
 ### Campaña (endpoints 3, 4 y 5)
 

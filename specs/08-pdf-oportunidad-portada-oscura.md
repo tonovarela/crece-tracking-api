@@ -29,7 +29,7 @@ La paleta nueva (verde lima, amarillo, rojo vivo y azul marino) se aplica a **to
   - Fondo `negro` de lado a lado, sin márgenes laterales ni superior, dibujado con `background` de pdfmake solo cuando `currentPage === 1`.
   - Arriba, "REPORTE DE TRACKING · OPORTUNIDAD" en mono, versalitas y gris claro. Abajo, el título de la oportunidad en negritas y color `crema`.
   - CLIENTE, ORDEN y VENDEDOR en columnas: la etiqueta en mono versalitas gris y el valor en blanco y negritas. Orden va en Roboto Mono y se omite si no hay orden. Entre columnas va una línea vertical gris oscuro.
-  - A la derecha, el logo blanco (`assets/logo-litoprocess-blanco.svg`). Si el archivo no existe, se dibuja un recuadro gris oscuro redondeado con "Litoprocess" en blanco, y se escribe un aviso en el log al arrancar.
+  - A la derecha, el logo blanco (`assets/logo-litoprocess-blanco.png`). Si el archivo no existe, se dibuja un recuadro gris oscuro redondeado con "Litoprocess" en blanco, y se escribe un aviso en el log al arrancar.
   - Bajo el logo, una pastilla `amarillo` con "Corte al " en Roboto y "8 DIC 2026" en Roboto Mono negritas, en mayúsculas y en color `negro`.
 - **Franja de marca** bajo la cabecera, de lado a lado y de unos 4 pt de alto. Proporciones de la maqueta: azul marino 50 %, amarillo 1/6, rojo 1/6 y verde 1/6.
 - **Banner de resumen**, uno por portada, con un recuadro claro de borde gris redondeado:
@@ -41,7 +41,7 @@ La paleta nueva (verde lima, amarillo, rojo vivo y azul marino) se aplica a **to
   - Etiqueta en mono versalitas. Cifra grande en Roboto Mono negritas, el complemento (89.5 %) en Roboto Mono normal más pequeño, y la nota en Roboto. Los textos y las notas son los de la SPEC 07.
 - **Puntualidad de entrega** (columna izquierda):
   - Título; a la derecha, la leyenda en mono "■ = 1 guía" (o "■ = N guías").
-  - 10 cuadros por fila con un máximo de 5 filas (ver Modelo de datos). Colores de la paleta nueva. "En tránsito atrasada" va **rayada** en rojo sobre rojo claro.
+  - 10 cuadros por fila con un máximo de 5 filas (ver Modelo de datos). Colores de la paleta nueva. "En tránsito atrasada" va **rayada**: franjas rojo oscuro sobre rojo, como en la maqueta.
   - Leyenda de conteo con un cuadro de color (el rayado para tránsito atrasada), el conteo en Roboto Mono negritas, el porcentaje en Roboto Mono gris y la etiqueta debajo.
 - **Por transportista:** etiqueta en mono versalitas. Por paquetería: "**Flete** · 11 guías" y, a la derecha, "100% a tiempo" en Roboto Mono negritas (verde si no hay retrasos y rojo si los hay, regla de la SPEC 07). Debajo va una **barra continua** redondeada de ancho completo, con tramos proporcionales a las guías reales.
 - **Lectura rápida:** caja `marinoFondo` (azul muy claro) con texto `marino`. Empieza con "**Lectura rápida:** " y sigue con las frases de `notaRetrasos` (SPEC 07). Sin retrasos no se dibuja.
@@ -55,7 +55,7 @@ La paleta nueva (verde lima, amarillo, rojo vivo y azul marino) se aplica a **to
       - una línea punteada;
       - "**15 días en tránsito** · sin confirmación de entrega" (la segunda parte en rojo y en minúsculas);
       - a la derecha, el botón negro "Siguiente paso: {acción}" (ver `siguientePaso`).
-  - Siguen el máximo de 3 tarjetas y la línea "y N más" de la SPEC 07.
+  - Siguen el máximo de 3 tarjetas y la línea "y N más" de la SPEC 07, pero solo van las tarjetas que caben en la página (al menos una). Las demás se suman a "y N más" y siguen en la tabla con fondo rojo.
   - Leyenda al pie: un trazo `marino` "Dentro de plazo", un trazo rojo rayado "Días de retraso" y "Escala común: 23 nov → 8 dic (15 días)" (ver `escalaComun`).
   - Sin guías que requieran atención no hay columna derecha, igual que en la SPEC 07.
 - **Pie nuevo en todas las páginas del PDF de oportunidad**, sobre una línea gris de lado a lado. A la izquierda, "Litoprocess · impresos + soluciones · Logística" en Roboto gris. A la derecha, "Orden L39634 · Corte 8 dic 2026 · Pág. 1/2" en Roboto Mono gris; sin orden, se omite "Orden … · ".
@@ -91,19 +91,19 @@ No hay columnas ni tipos de fila nuevos. Se reutilizan `GuiaClasificada`, `tarje
 ```ts
 /** Paleta de references/nuevo/propuesta_dark.png (SPEC 08). Solo el PDF de oportunidad. */
 export const MARCA = {
-  negro: '#161616',        // fondo de cabecera, botón "Siguiente paso"
-  crema: '#fdf3cf',        // título sobre negro
+  negro: '#161616', // fondo de cabecera, botón "Siguiente paso"
+  crema: '#fdf3cf', // título sobre negro
   marino: '#262c78',
-  marinoFondo: '#eceef7',  // caja "Lectura rápida"
+  marinoFondo: '#eceef7', // caja "Lectura rápida"
   amarillo: '#ffe500',
   amarilloFondo: '#fff8c2',
   rojo: '#e3262d',
   rojoTexto: '#b51a20',
-  rojoFondo: '#fdecec',    // alerta del banner, filas de atención
+  rojoFondo: '#fdecec', // alerta del banner, filas de atención
   verde: '#6cb52d',
   verdeTexto: '#3d7a12',
   verdeFondo: '#eaf5df',
-  grisFondo: '#f7f7f5',    // banner, cabecera de tarjeta de atención
+  grisFondo: '#f7f7f5', // banner, cabecera de tarjeta de atención
 } as const;
 ```
 
@@ -114,8 +114,12 @@ Colores de los segmentos en oportunidad: entregada a tiempo `verde`, entregada a
 ### Rayado
 
 ```ts
-// SVG de un rectángulo (opcionalmente redondeado) con fondo `rojoFondo` y diagonales `rojo` a 45°.
-export function rectanguloRayado(ancho: number, alto: number, opciones?: { radio?: number }): string;
+// SVG de un rectángulo (opcionalmente redondeado) rojo con franjas diagonales rojo oscuro (`rojoOscuro`).
+export function rectanguloRayado(
+  ancho: number,
+  alto: number,
+  opciones?: { radio?: number },
+): string;
 ```
 
 Se usa en los cuadros, en el tramo de la barra por transportista, en el tramo de retraso de la línea de tiempo y en las muestras de las leyendas. Las pastillas de la tabla no llevan rayado.
@@ -174,7 +178,10 @@ export function siguientePaso(g: GuiaClasificada): string;
 
 ```ts
 // Fecha de la recolección más antigua de las tarjetas visibles con línea de tiempo, y días hasta hoy.
-export function escalaComun(guias: readonly GuiaClasificada[], hoy: Date): { desde: Date; hasta: Date; dias: number } | null;
+export function escalaComun(
+  guias: readonly GuiaClasificada[],
+  hoy: Date,
+): { desde: Date; hasta: Date; dias: number } | null;
 ```
 
 - `dias` coincide con `LineaTiempo.escala` de la SPEC 07.
@@ -199,8 +206,8 @@ Sin estas opciones, `generarPdf` produce exactamente lo mismo que hoy. Con `tema
 
 ### Logo blanco
 
-- Archivo: `assets/logo-litoprocess-blanco.svg`. Lo entrega el usuario.
-- `pdf.ts` lo lee una sola vez al cargar el módulo (`existsSync` + `readFileSync`, con la ruta resuelta igual que `carpetaAssets`). Si no existe, `LOGO_BLANCO_SVG` queda en `null`, se usa el placeholder y se escribe un aviso con `Logger` de Nest.
+- Archivo: `assets/logo-litoprocess-blanco.png` (700×136, fondo transparente). Es una copia de `https://servicios.litoprocess.com/flujo-caja/brand/isotipo-negativo.png`, el isotipo negativo de la marca.
+- `pdf.ts` lo lee una sola vez al cargar el módulo (`existsSync` + `readFileSync`, con la ruta resuelta igual que `carpetaAssets`). Lo guarda como data URL en `LOGO_BLANCO_DATA_URL` y se dibuja con `fit: [130, 30]`, alineado a la derecha. Si no existe, queda en `null`, se usa el placeholder y se escribe un aviso con `Logger` de Nest.
 - `assets/` ya se copia en la imagen de Docker (`Dockerfile`).
 
 ## Plan de implementación
@@ -213,13 +220,15 @@ Sin estas opciones, `generarPdf` produce exactamente lo mismo que hoy. Con `tema
    - escala con recolecciones nulas.
 
    Todavía no las usa nadie.
-3. **Logo blanco.** Agregar la carga de `assets/logo-litoprocess-blanco.svg` con su placeholder. Si el usuario ya entregó el SVG, se agrega al repo en este paso.
+
+3. **Logo blanco.** Agregar la carga de `assets/logo-litoprocess-blanco.png` con su placeholder, y el archivo al repo.
 4. **Tema oscuro en `generarPdf`.** Agregar `tema` y `pieDerecho`:
    - `background` dibuja el fondo negro y la franja solo en la página 1;
    - la cabecera oscura va dentro de `content`, con márgenes negativos o `absolutePosition` para llegar al borde;
    - el pie de marca va en todas las páginas.
 
    Las pruebas de campaña de `pdf.spec.ts` siguen pasando sin tocarlas.
+
 5. **Componentes nuevos en `pdf.ts`.** Se agregan sin modificar los existentes, que comparte campaña:
    - `bannerResumen`;
    - `indicadoresConBorde`, las tarjetas separadas con borde superior;
@@ -231,6 +240,7 @@ Sin estas opciones, `generarPdf` produce exactamente lo mismo que hoy. Con `tema
    - los tonos de pastilla de la paleta nueva, agregados a `TONOS` sin cambiar los existentes.
 
    Si un componente de la SPEC 07 queda sin uso al final del paso 6, se quita.
+
 6. **Rediseño de `tracking-oportunidad.pdf.ts`.**
    - Pasar `tema: 'oscuro'` y `pieDerecho`.
    - Armar la portada con banner, tarjetas, cuadros, transportistas, lectura rápida y atención.
@@ -249,7 +259,7 @@ Sin estas opciones, `generarPdf` produce exactamente lo mismo que hoy. Con `tema
   - CLIENTE, ORDEN y VENDEDOR en columnas con divisores verticales;
   - la pastilla amarilla "Corte al 8 DIC 2026";
   - debajo, la franja de 4 colores.
-- [ ] Con `assets/logo-litoprocess-blanco.svg`, el logo se dibuja como vector sobre el fondo negro. Sin el archivo, el PDF se genera sin error, con el placeholder, y el log muestra el aviso.
+- [ ] Con `assets/logo-litoprocess-blanco.png`, el logo se dibuja sobre el fondo negro. Sin el archivo, el PDF se genera sin error, con el placeholder, y el log muestra el aviso.
 - [ ] El banner dice "16 de 19 guías llegaron a tiempo" y debajo "Los 3 retrasos son de FedEx · Flete entregó el 100% en fecha". A la derecha, "2 guías sin confirmar entrega".
 - [ ] Las tarjetas están separadas y llevan un borde superior marino, marino, verde y rojo. Los valores son los de la SPEC 07 (19; 17 y 89.5 %; 84.2 %; 3 y 15.8 %), con las cifras en Roboto Mono.
 - [ ] La gráfica dibuja 19 cuadros en 2 filas de 10 y 9: 16 verdes, 1 amarillo y 2 rojos rayados. La leyenda dice "■ = 1 guía" y muestra 16 (84.2 %), 1 (5.3 %) y 2 (10.5 %).
@@ -274,6 +284,8 @@ Sin estas opciones, `generarPdf` produce exactamente lo mismo que hoy. Con `tema
 - [ ] Una incidencia sin retraso tiene la pastilla "Incidencia" y el botón "Siguiente paso: Revisar incidencia".
 - [ ] Con guías CRECE y externas, la cabecera oscura aparece solo en la página 1. La portada de externas empieza con "Envíos externos", su banner y sus tarjetas.
 - [ ] La portada del fixture cabe en una página, en horizontal y en vertical.
+- [ ] Con 5 guías que requieren atención, la portada cabe en una página en las dos orientaciones: van las tarjetas que caben y el resto en "y N más".
+- [ ] Con 300 guías de 6 paqueterías en horizontal, la portada cabe en una página, sin la caja "Lectura rápida".
 - [ ] `PDF_MUESTRA=1 npm test` deja `var/pdf/oportunidad-muestra.pdf` y `var/pdf/oportunidad-muestra-vertical.pdf`.
 - [ ] Las rutas, los nombres de los adjuntos, las consultas SQL y los Excel no cambian.
 
@@ -283,7 +295,8 @@ Sin estas opciones, `generarPdf` produce exactamente lo mismo que hoy. Con `tema
 - **No:** cambiar solo la página 1. El detalle se vería de otro documento.
 - **Sí:** `MARCA` como objeto aparte de `COLOR`. Campaña sigue con `COLOR` sin cambios.
 - **Sí:** cabecera oscura solo en la página 1. Así es la maqueta, y el detalle ya tiene su encabezado propio (SPEC 07).
-- **Sí:** el logo blanco lo da el usuario, en SVG dentro de `assets/`. Así es fiel a la marca y nítido al imprimir.
+- **Sí:** el logo blanco lo da el usuario. Se usa el PNG oficial de la marca (`https://servicios.litoprocess.com/flujo-caja/brand/isotipo-negativo.png`), copiado a `assets/`. Así es fiel a la marca. Con 700 px de ancho dibujado a 130 pt queda a ~390 ppp, suficiente para imprimir.
+- **No:** SVG. Se planteó al principio, pero la marca ya publica el isotipo negativo en PNG y no hay que redibujarlo.
 - **No:** derivar una silueta blanca del PNG actual, porque podría no ser el logo oficial.
 - **Sí:** placeholder mientras falte el SVG, para que la implementación no se bloquee. El aviso en el log evita que se olvide.
 - **Sí:** el titular cambia entre "llegaron" y "van" según haya guías a tiempo en tránsito. El número sigue siendo el de la tarjeta A tiempo, y no se afirma que llegó una guía que no ha llegado (misma razón que la frase 2 de la SPEC 07).
@@ -292,6 +305,10 @@ Sin estas opciones, `generarPdf` produce exactamente lo mismo que hoy. Con `tema
 - **Sí:** "Siguiente paso" con texto fijo por caso ("Contactar a {paquetería}", "Revisar incidencia"). No necesita datos nuevos ni SQL.
 - **No:** quitar el botón ni dejar un texto genérico para todas.
 - **Sí:** 10 cuadros por fila y máximo 5 filas (50 cuadros), escalando con "■ = N guías". Es fiel a la maqueta y la altura tiene tope.
+- **Sí (decidido durante la implementación):** la portada siempre cabe en una página. En carta horizontal no caben 3 tarjetas de atención, ni 4 transportistas con la caja "Lectura rápida". Por eso:
+  - van solo las tarjetas de atención que caben (de 1 a 3), y el resto se suma a "y N más";
+  - si la caja "Lectura rápida" no cabe ni con los cuadros al mínimo, se omite, porque el subtítulo del banner ya resume los retrasos.
+- **No:** dejar que la portada ocupe 2 páginas en horizontal, ni un modo compacto solo para horizontal que se aleje de la maqueta.
 - **No:** el lado fijo de la SPEC 07, porque con 19 guías se ve muy distinto de la maqueta.
 - **Sí:** barra continua por transportista, con tramos proporcionales a las guías reales y un mínimo de 3 pt. Una sola guía atrasada no desaparece.
 - **Sí:** se quedan Roboto y Roboto Mono, con mono para las cifras, las etiquetas, las fechas de la línea de tiempo y el pie. No hay que recalcular `anchoTexto`.
@@ -300,19 +317,19 @@ Sin estas opciones, `generarPdf` produce exactamente lo mismo que hoy. Con `tema
 - **No:** rayado en las pastillas de la tabla, porque a ese tamaño no se lee.
 - **Sí:** se sigue respetando `PDF_ORIENTACION` (SPEC 06 y 07 vigentes).
 - **Sí:** mover la muestra al 8 dic 2026. Las cifras quedan iguales a las de la maqueta y se pueden comparar a ojo.
-- **Sí:** las etiquetas de segmento de la SPEC 07 ("Entregadas a tiempo", "Entregada con atraso", "En tránsito, atrasadas"). Coinciden con la maqueta.
+- **Sí:** las etiquetas de segmento de la SPEC 07 ("Entregadas a tiempo", "Entregadas con atraso", "En tránsito atrasada"), aunque la maqueta diga "Entregada con atraso" y "En tránsito, atrasadas". No se cambia el texto de una regla de la SPEC 07 por una diferencia de redacción.
 - **Sí:** opciones nuevas en `generarPdf` (`tema`, `pieDerecho`) cuyo valor por defecto deja todo igual. Es el mismo patrón que `estiloDatos` y `corte` de la SPEC 07.
 
 ## Riesgos
 
-| Riesgo | Mitigación |
-| --- | --- |
-| En horizontal (612 pt de alto), la cabecera oscura, la franja y el banner restan altura y la portada no cabe | `ladoCuadros` descuenta los altos nuevos y reduce el lado de los cuadros (siempre 10 columnas). Las tarjetas de atención compactan su cabecera. Hay un criterio de aceptación en las dos orientaciones. |
-| pdfmake no dibuja de lado a lado dentro de `content`, por los márgenes | El fondo negro y la franja van en `background` (sin márgenes). Solo el texto va en `content`, alineado sobre ese fondo. |
-| El SVG del logo usa algo que svg-to-pdfkit no soporta (filtros, `<use>`, fuentes) | Se pide un SVG con trazos simples. Si falla, se dibuja el placeholder y el log muestra el aviso. Hay una prueba con el archivo real cuando exista. |
-| Los hex aproximados de `MARCA` no coinciden con la marca oficial | Se toman de la maqueta en el paso 1. Si Litoprocess tiene un manual de marca, se ajustan solo en `MARCA`. |
-| Mover `AHORA` rompe aserciones de la SPEC 07 | Es un cambio esperado y está en el paso 7. Las reglas de la SPEC 07 no cambian, solo sus valores de ejemplo. |
-| El rayado hace más pesado el PDF con cientos de cuadros | Como máximo hay 50 cuadros por gráfica y un tramo rayado por barra. Si pesa, el patrón se define una vez por tamaño y se reutiliza. |
+| Riesgo                                                                                                       | Mitigación                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| En horizontal (612 pt de alto), la cabecera oscura, la franja y el banner restan altura y la portada no cabe | `medidaResumen` descuenta los altos nuevos y reduce el lado de los cuadros (siempre 10 columnas). Si aun así no cabe, omite la caja "Lectura rápida". La columna de atención muestra solo las tarjetas que caben (`altoPanelAtencionMarca`). Todos los altos salen de renglones con `lineHeightMode: 'css'` y se comprobaron contra pdfmake. |
+| pdfmake no dibuja de lado a lado dentro de `content`, por los márgenes                                       | El fondo negro y la franja van en `background` (sin márgenes). Solo el texto va en `content`, alineado sobre ese fondo.                                                                                                                                                                                                                      |
+| El PNG del logo cambia en el servidor de marca y el de `assets/` queda viejo                                 | El archivo se copia al repo: el PDF no depende de la red. Si la marca cambia, se reemplaza el archivo. Hay una prueba con el archivo real.                                                                                                                                                                                                   |
+| Los hex aproximados de `MARCA` no coinciden con la marca oficial                                             | Se toman de la maqueta en el paso 1. Si Litoprocess tiene un manual de marca, se ajustan solo en `MARCA`.                                                                                                                                                                                                                                    |
+| Mover `AHORA` rompe aserciones de la SPEC 07                                                                 | Es un cambio esperado y está en el paso 7. Las reglas de la SPEC 07 no cambian, solo sus valores de ejemplo.                                                                                                                                                                                                                                 |
+| El rayado hace más pesado el PDF con cientos de cuadros                                                      | Como máximo hay 50 cuadros por gráfica y un tramo rayado por barra. Si pesa, el patrón se define una vez por tamaño y se reutiliza.                                                                                                                                                                                                          |
 
 ## Lo que **no** entra en esta spec
 
