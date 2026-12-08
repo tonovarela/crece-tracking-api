@@ -1,6 +1,6 @@
 {
   "name": "crece-tracking-api",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "API NestJS para los correos y reportes de tracking de oportunidades y campañas (migración desde CRECE/Laravel)",
   "author": "",
   "private": true,
