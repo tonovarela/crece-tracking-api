@@ -1,6 +1,6 @@
 # SPEC 08 — Portada oscura del PDF de oportunidad con la paleta de marca
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 06, SPEC 07
 > **Fecha:** 2026-12-08
 > **Objetivo:** Que la primera página del PDF de tracking de oportunidad se parezca lo más posible a `references/nuevo/propuesta_dark.png`, y que el resto del PDF de oportunidad use la misma paleta y el mismo pie.
