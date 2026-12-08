@@ -6,7 +6,11 @@ import type {
   GuiaExternaRow,
   ReporteOportunidad,
 } from '../oportunidades/oportunidad.types.js';
-import { pdfTrackingOportunidad } from '../oportunidades/tracking-oportunidad.pdf.js';
+import { clasificarGuia } from '../oportunidades/puntualidad.js';
+import {
+  ladoCuadros,
+  pdfTrackingOportunidad,
+} from '../oportunidades/tracking-oportunidad.pdf.js';
 import { colorEstado } from './pdf.js';
 
 const esPdf = (buffer: Buffer) => buffer.subarray(0, 4).toString() === '%PDF';
@@ -140,48 +144,110 @@ const transitoAtrasada = (i: number, cambios: Partial<GuiaCreceRow> = {}) =>
     ...cambios,
   });
 
-/** Datos de references/propuesta.png: 49 guías (45 FedEx, 4 DHL), 43 a tiempo, 5 con atraso, 1 en tránsito atrasada. */
-function oportunidadPropuesta(): ReporteOportunidad {
+/**
+ * Datos de references/nuevo/ (SPEC 07): 19 guías (11 Flete, 8 FedEx), 16 entregadas a tiempo,
+ * 1 de FedEx entregada con atraso y 2 de FedEx en tránsito atrasadas.
+ */
+function oportunidadMaqueta(): ReporteOportunidad {
+  const palacio = (
+    i: number,
+    sucursal: string,
+    tienda: string,
+    cambios: Partial<GuiaCreceRow> = {},
+  ) =>
+    guiaCrece(i, {
+      nombreEmpresa: sucursal,
+      tienda,
+      fechaRecoleccion: fecha('2026-11-24'),
+      fechaProgramada: fecha('2026-11-26'),
+      fechaEntrega: fecha('2026-11-24'),
+      ...cambios,
+    });
   const guias: GuiaCreceRow[] = [
     transitoAtrasada(0, {
-      nombreEmpresa: 'Celaya Campestre',
-      tienda: '38520',
-      numero_guia: '385031948142',
-      fechaProgramada: fecha('2026-11-24'),
+      nombreEmpresa: 'El Palacio de Hierro Queretaro',
+      tienda: 'QUERETARO',
+      numero_guia: '385337446040',
+      fechaRecoleccion: fecha('2026-11-23'),
+      fechaProgramada: fecha('2026-11-27'),
+    }),
+    transitoAtrasada(1, {
+      nombreEmpresa: 'El Palacio de Hierro Leon',
+      tienda: 'LEON',
+      numero_guia: '385401736299',
+      fechaRecoleccion: fecha('2026-11-24'),
+      fechaProgramada: fecha('2026-11-30'),
+    }),
+    palacio(2, 'El Palacio de Hierro Guadalajara', 'GUADALAJARA', {
+      descripcionEstado: 'Entregado con atraso',
+      numero_guia: '385401725990',
+      fechaProgramada: fecha('2026-11-30'),
+      fechaEntrega: fecha('2026-12-01'),
+      recibio: '..DIEGO LEAL LEON',
     }),
   ];
-  for (let i = 0; i < 5; i++) {
+  const flete: Array<[string, string, string]> = [
+    ['Palacio de Hierro COYOACAN', 'Palacio Coyoacan', 'VALERIA ESTRADA'],
+    ['Palacio de Hierro DURANGO', 'Palacio Durango', 'LUIS ARTURO RODRIGUEZ'],
+    ['EPH Perisur', 'Palacio Perisur', 'SELLO/FIRMA'],
+    ['EPH Satélite', 'Palacio Satélite', 'MARTHA RUIZ'],
+    ['EPH Polanco', 'Palacio Polanco', 'SELLO/FIRMA'],
+    ['EPH Santa Fe', 'Palacio Santa Fe', 'JORGE CRUZ'],
+    ['EPH Centro', 'Palacio Centro', 'ANA LÓPEZ'],
+    ['EPH Interlomas', 'Palacio Interlomas', 'SELLO/FIRMA'],
+    ['EPH Acoyac', 'Palacio Acoyac', 'PEDRO SOTO'],
+    ['EPH Mundo E', 'Palacio Mundo E', 'SELLO/FIRMA'],
+    ['EPH Coapa', 'Palacio Coapa', 'LAURA DÍAZ'],
+  ];
+  flete.forEach(([sucursal, tienda, recibio], i) =>
     guias.push(
-      guiaCrece(i + 1, {
-        descripcionEstado: 'Entregado con atraso',
-        fechaProgramada: fecha('2026-11-24'),
-        fechaEntrega: fecha(`2026-11-${25 + i}`),
+      palacio(10 + i, sucursal, tienda, {
+        numero_guia: `LIT0170${70 + i}`,
+        nombrePaqueteria: 'FLETE',
+        recibio,
       }),
-    );
-  }
-  for (let i = 0; i < 43; i++) {
+    ),
+  );
+  const fedex: Array<[string, string]> = [
+    ['El Palacio de Hierro Monterrey', 'MONTERREY'],
+    ['El Palacio de Hierro Puebla', 'PUEBLA'],
+    ['El Palacio de Hierro Villahermosa', 'VILLAHERMOSA'],
+    ['El Palacio de Hierro Mérida', 'MERIDA'],
+    ['El Palacio de Hierro Veracruz', 'VERACRUZ'],
+  ];
+  fedex.forEach(([sucursal, tienda], i) =>
     guias.push(
-      guiaCrece(i + 6, { nombrePaqueteria: i >= 39 ? 'DHL' : 'FEDEX' }),
-    );
-  }
+      palacio(30 + i, sucursal, tienda, {
+        numero_guia: String(385401725991 + i * 7919),
+        fechaProgramada: fecha('2026-11-28'),
+        fechaEntrega: fecha('2026-11-27'),
+      }),
+    ),
+  );
   return oportunidad({
     oportunidad: {
-      id_Oportunidad: 'L39717',
-      nombre: 'Cajas antigüedad envíos foráneos',
-      cliente: 'CAFE SIRENA',
-      orden_metrics: 'L39717',
+      id_Oportunidad: 'L39634',
+      nombre: 'Envío la gaceta diciembre',
+      cliente: 'El Palacio de Hierro',
+      orden_metrics: 'L39634',
     } as ReporteOportunidad['oportunidad'],
-    vendedor: { nombre: 'Claudia Patiño', email: 'claudia@litoprocess.com' },
+    vendedor: { nombre: 'Denisse Solano', email: 'denisse@litoprocess.com' },
     guiasCrece: guias,
   });
 }
 
-describe('PDF de oportunidad (propuesta visual)', () => {
-  it('genera el PDF con los datos de la propuesta', async () => {
-    const pdf = await pdfTrackingOportunidad(oportunidadPropuesta(), AHORA);
+/** Páginas del PDF (cuenta los objetos /Type /Page). */
+const paginas = (pdf: Buffer) =>
+  (pdf.toString('latin1').match(/\/Type \/Page[^s]/g) ?? []).length;
+
+describe('PDF de oportunidad (references/nuevo/, SPEC 07)', () => {
+  it('genera el PDF con los datos de las maquetas: portada en la página 1 y detalle en la 2', async () => {
+    const pdf = await pdfTrackingOportunidad(oportunidadMaqueta(), AHORA);
     expect(esPdf(pdf)).toBe(true);
     // Sin orientación: carta horizontal (SPEC 06).
     expect(pdf.toString('latin1')).toMatch(CARTA_HORIZONTAL);
+    // La portada cabe en una página y el detalle (19 filas) empieza en la siguiente.
+    expect(paginas(pdf)).toBeGreaterThanOrEqual(2);
     if (process.env.PDF_MUESTRA === '1') {
       mkdirSync('var/pdf', { recursive: true });
       writeFileSync('var/pdf/oportunidad-muestra.pdf', pdf);
@@ -189,9 +255,10 @@ describe('PDF de oportunidad (propuesta visual)', () => {
   });
 
   it("con 'portrait' sale en carta vertical (SPEC 06)", async () => {
-    const pdf = await pdfTrackingOportunidad(oportunidadPropuesta(), AHORA, 'portrait');
+    const pdf = await pdfTrackingOportunidad(oportunidadMaqueta(), AHORA, 'portrait');
     expect(esPdf(pdf)).toBe(true);
     expect(pdf.toString('latin1')).toMatch(CARTA_VERTICAL);
+    expect(paginas(pdf)).toBeGreaterThanOrEqual(2);
     if (process.env.PDF_MUESTRA === '1') {
       mkdirSync('var/pdf', { recursive: true });
       writeFileSync('var/pdf/oportunidad-muestra-vertical.pdf', pdf);
@@ -210,6 +277,70 @@ describe('PDF de oportunidad (propuesta visual)', () => {
       ),
     });
     expect(esPdf(await pdfTrackingOportunidad(r, AHORA))).toBe(true);
+  });
+
+  it('con 300 guías (cuadros escalados) y 6 paqueterías ("Otras")', async () => {
+    const paqueterias = ['FEDEX', 'DHL', 'FLETE', 'UPS', 'ESTAFETA', 'REDPACK'];
+    const guias = Array.from({ length: 300 }, (_, i) =>
+      i < 12
+        ? transitoAtrasada(i, { fechaProgramada: fecha(`2026-11-${10 + i}`) })
+        : guiaCrece(i, {
+            nombrePaqueteria: paqueterias[i % paqueterias.length],
+            ...(i % 9 === 0 && {
+              descripcionEstado: 'Entregado con atraso',
+              fechaEntrega: fecha('2026-11-27'),
+            }),
+          }),
+    );
+    for (const orientacion of ['landscape', 'portrait'] as const) {
+      const pdf = await pdfTrackingOportunidad(
+        oportunidad({ guiasCrece: guias }),
+        AHORA,
+        orientacion,
+      );
+      expect(esPdf(pdf)).toBe(true);
+      if (process.env.PDF_MUESTRA === '1') {
+        mkdirSync('var/pdf', { recursive: true });
+        writeFileSync(`var/pdf/oportunidad-300-${orientacion}.pdf`, pdf);
+      }
+    }
+  });
+
+  it('con 1000 guías la portada reduce el lado de los cuadros para caber en una página', async () => {
+    // Columna de resumen en horizontal: (720 − 24) / 2 = 348 pt de ancho y
+    // 540 − 84 (tarjetas) − 100 (cabecera) = 356 pt de alto.
+    const ANCHO_COLUMNA = 348;
+    const ALTO_RESUMEN = 356;
+    const hoy = fecha('2026-12-07');
+    // Mucho FedEx, incidencias y otros estados: 5 segmentos con etiquetas en dos renglones.
+    const paqueterias = ['FEDEX', 'FEDEX', 'FEDEX', 'FEDEX', 'DHL', 'DHL', 'FLETE', 'FLETE', 'ESTAFETA', 'UPS'];
+    const mil = Array.from({ length: 1000 }, (_, i) =>
+      i < 35
+        ? transitoAtrasada(i, { fechaProgramada: fecha('2026-11-25') })
+        : guiaCrece(i, {
+            nombrePaqueteria: paqueterias[i % paqueterias.length],
+            ...(i % 13 === 0 && {
+              descripcionEstado: 'Entregado con atraso',
+              fechaEntrega: fecha('2026-11-27'),
+            }),
+            ...(i % 37 === 0 && { descripcionEstado: 'En transito', fechaEntrega: null }),
+            ...(i % 40 === 0 && { descripcionEstado: 'Incidencia', fechaEntrega: null }),
+            ...(i % 41 === 0 && { descripcionEstado: 'Empacado', fechaEntrega: null }),
+          }),
+    );
+    const clasificadas = mil.map((g) => clasificarGuia(g, hoy));
+    expect(ladoCuadros(clasificadas, ANCHO_COLUMNA, ALTO_RESUMEN)).toBeLessThan(11);
+
+    // Con los datos de las maquetas (19 guías) se queda el lado de la maqueta.
+    const maqueta = oportunidadMaqueta().guiasCrece.map((g) => clasificarGuia(g, hoy));
+    expect(ladoCuadros(maqueta, ANCHO_COLUMNA, ALTO_RESUMEN)).toBe(11);
+
+    const pdf = await pdfTrackingOportunidad(oportunidad({ guiasCrece: mil }), AHORA);
+    expect(esPdf(pdf)).toBe(true);
+    if (process.env.PDF_MUESTRA === '1') {
+      mkdirSync('var/pdf', { recursive: true });
+      writeFileSync('var/pdf/oportunidad-1000-muestra.pdf', pdf);
+    }
   });
 
   it('con guías CRECE y externas, incidencias y fechas nulas', async () => {
@@ -233,6 +364,7 @@ describe('PDF de oportunidad (propuesta visual)', () => {
     const r = oportunidad({
       guiasCrece: [
         guiaCrece(1, { descripcionEstado: 'Incidencia', fechaEntrega: null }),
+        transitoAtrasada(4, { fechaRecoleccion: null }),
         guiaCrece(2, {
           fechaRecoleccion: null,
           fechaProgramada: null,
@@ -255,7 +387,14 @@ describe('PDF de oportunidad (propuesta visual)', () => {
         },
       ],
     });
-    expect(esPdf(await pdfTrackingOportunidad(r, AHORA))).toBe(true);
+    const pdf = await pdfTrackingOportunidad(r, AHORA, 'portrait');
+    expect(esPdf(pdf)).toBe(true);
+    // Portada CRECE, detalle CRECE, portada externas y detalle externas: una página cada una.
+    expect(paginas(pdf)).toBe(4);
+    if (process.env.PDF_MUESTRA === '1') {
+      mkdirSync('var/pdf', { recursive: true });
+      writeFileSync('var/pdf/oportunidad-crece-externas.pdf', pdf);
+    }
   });
 });
 

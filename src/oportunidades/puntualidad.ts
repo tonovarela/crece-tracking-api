@@ -289,3 +289,269 @@ export function ordenarParaTabla(
     })
     .map(({ g }) => g);
 }
+
+// ---------------------------------------------------------------------------
+// Portada y detalle de references/nuevo/ (SPEC 07).
+// ---------------------------------------------------------------------------
+
+/** Filas máximas de la gráfica de cuadros; si no caben, cada cuadro vale N guías. */
+export const MAX_FILAS_CUADROS = 5;
+
+export interface Cuadros {
+  /** 1, o N si las guías no caben en MAX_FILAS_CUADROS filas. */
+  guiasPorCuadro: number;
+  segmentos: Array<{ clave: ClaveSegmento; cuadros: number }>;
+}
+
+/**
+ * Cuadros por segmento para la gráfica "1 cuadro = N guías". Con escala mayor que 1 los cuadros
+ * se reparten por residuo mayor y todo segmento con guías conserva al menos un cuadro.
+ */
+export function repartirCuadros(
+  segmentos: readonly SegmentoPuntualidad[],
+  columnas: number,
+  guiasPorCuadro?: number,
+): Cuadros {
+  const total = segmentos.reduce((s, x) => s + x.valor, 0);
+  const capacidad = Math.max(1, columnas) * MAX_FILAS_CUADROS;
+  const k =
+    guiasPorCuadro ?? (total <= capacidad ? 1 : Math.ceil(total / capacidad));
+  if (k <= 1 || total === 0) {
+    return {
+      guiasPorCuadro: Math.max(1, k),
+      segmentos: segmentos.map((s) => ({ clave: s.clave, cuadros: s.valor })),
+    };
+  }
+  const totalCuadros = Math.ceil(total / k);
+  const cuotas = segmentos.map((s) => (s.valor * totalCuadros) / total);
+  const cuadros = cuotas.map((c, i) =>
+    segmentos[i].valor > 0 ? Math.max(1, Math.floor(c)) : 0,
+  );
+  let diferencia = totalCuadros - cuadros.reduce((s, c) => s + c, 0);
+  const porResiduo = cuotas
+    .map((c, i) => ({ i, residuo: c - Math.floor(c) }))
+    .filter(({ i }) => segmentos[i].valor > 0)
+    .sort((a, b) => b.residuo - a.residuo || a.i - b.i);
+  for (let j = 0; diferencia > 0 && porResiduo.length > 0; j++) {
+    cuadros[porResiduo[j % porResiduo.length].i]++;
+    diferencia--;
+  }
+  // El mínimo de 1 puede pasarse del total: se descuenta de los segmentos más grandes.
+  while (diferencia < 0) {
+    const mayor = cuadros.indexOf(Math.max(...cuadros));
+    if (cuadros[mayor] <= 1) break;
+    cuadros[mayor]--;
+    diferencia++;
+  }
+  return {
+    guiasPorCuadro: k,
+    segmentos: segmentos.map((s, i) => ({
+      clave: s.clave,
+      cuadros: cuadros[i],
+    })),
+  };
+}
+
+const esAtraso = (g: GuiaClasificada) =>
+  g.grupo === 'entregada-atrasada' || g.grupo === 'transito-atrasada';
+const esATiempo = (g: GuiaClasificada) =>
+  g.grupo === 'entregada-a-tiempo' || g.grupo === 'transito-a-tiempo';
+
+export interface Transportista {
+  /** nombrePaqueteria(); 'Otras' agrupa de la 4.ª en adelante. */
+  nombre: string;
+  guias: number;
+  aTiempo: number;
+  conAtraso: number;
+  /** aTiempo / guias, en porcentaje con un decimal. */
+  pctATiempo: number;
+  segmentos: SegmentoPuntualidad[];
+}
+
+/** Paqueterías ordenadas por guías y nombre, en grupos de guías clasificadas. */
+function guiasPorPaqueteria(
+  guias: readonly GuiaClasificada[],
+): Array<{ nombre: string; guias: GuiaClasificada[] }> {
+  const mapa = new Map<string, GuiaClasificada[]>();
+  for (const g of guias) {
+    const nombre = nombrePaqueteria(g.paqueteria);
+    mapa.set(nombre, [...(mapa.get(nombre) ?? []), g]);
+  }
+  return [...mapa.entries()]
+    .map(([nombre, lista]) => ({ nombre, guias: lista }))
+    .sort(
+      (a, b) =>
+        b.guias.length - a.guias.length || a.nombre.localeCompare(b.nombre),
+    );
+}
+
+/** Desglose "Por transportista": las 3 paqueterías con más guías y "Otras". */
+export function porTransportista(
+  guias: readonly GuiaClasificada[],
+): Transportista[] {
+  const orden = guiasPorPaqueteria(guias);
+  const grupos = orden.slice(0, 3);
+  const otras = orden.slice(3).flatMap((p) => p.guias);
+  if (otras.length > 0) grupos.push({ nombre: 'Otras', guias: otras });
+  return grupos.map(({ nombre, guias: lista }) => {
+    const aTiempo = lista.filter(esATiempo).length;
+    return {
+      nombre,
+      guias: lista.length,
+      aTiempo,
+      conAtraso: lista.filter(esAtraso).length,
+      pctATiempo:
+        lista.length > 0 ? Math.round((aTiempo / lista.length) * 1000) / 10 : 0,
+      segmentos: segmentosPuntualidad(lista),
+    };
+  });
+}
+
+export interface ParteNota {
+  texto: string;
+  negritas?: boolean;
+}
+
+const enumerar = (partes: string[]) =>
+  partes.length <= 1
+    ? partes.join('')
+    : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
+
+/**
+ * Nota de la portada: de qué paqueterías son los retrasos y cuáles entregaron todo a tiempo.
+ * `null` si no hay retrasos (la caja no se dibuja).
+ */
+export function notaRetrasos(
+  guias: readonly GuiaClasificada[],
+): ParteNota[] | null {
+  const paqueterias = guiasPorPaqueteria(guias);
+  const retrasos = paqueterias
+    .map((p) => ({ nombre: p.nombre, n: p.guias.filter(esAtraso).length }))
+    .filter((p) => p.n > 0)
+    .sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre));
+  const total = retrasos.reduce((s, p) => s + p.n, 0);
+  if (total === 0) return null;
+
+  const partes: ParteNota[] =
+    retrasos.length === 1
+      ? total === 1
+        ? [
+            { texto: 'El ' },
+            { texto: 'retraso', negritas: true },
+            { texto: ` es una guía de ${retrasos[0].nombre}.` },
+          ]
+        : [
+            { texto: 'Los ' },
+            { texto: `${total} retrasos`, negritas: true },
+            { texto: ` son guías de ${retrasos[0].nombre}.` },
+          ]
+      : [
+          { texto: 'Los ' },
+          { texto: `${total} retrasos`, negritas: true },
+          {
+            texto: `: ${retrasos.map((p) => `${p.nombre} ${p.n}`).join(' · ')}.`,
+          },
+        ];
+
+  const puntuales = paqueterias.filter((p) =>
+    p.guias.every((g) => g.grupo === 'entregada-a-tiempo'),
+  );
+  if (puntuales.length === 1) {
+    const { nombre, guias: lista } = puntuales[0];
+    partes.push({
+      texto:
+        lista.length === 1
+          ? ` La guía de ${nombre} llegó antes o en la fecha programada.`
+          : ` Las ${lista.length} guías de ${nombre} llegaron antes o en la fecha programada.`,
+    });
+  } else if (puntuales.length > 1) {
+    partes.push({
+      texto: ` Las guías de ${enumerar(
+        puntuales.map((p) => `${p.nombre} (${p.guias.length})`),
+      )} llegaron antes o en la fecha programada.`,
+    });
+  }
+  return partes;
+}
+
+export interface LineaTiempo {
+  /** Días de la escala, común a todas las tarjetas mostradas (mínimo 1). */
+  escala: number;
+  /** hoy − recolección. */
+  diasTransito: number;
+  /** escala − diasTransito: tramo gris a la izquierda. */
+  inicio: number;
+  /** De la recolección a la programada (o a hoy, si aún no vence): azul marino. */
+  dentroPlazo: number;
+  /** De la programada a hoy: rojo. */
+  retraso: number;
+}
+
+/**
+ * Líneas de tiempo de las tarjetas de atención, alineadas a la derecha en "hoy" y con una escala
+ * común. `null` para las guías sin fecha de recolección.
+ */
+export function lineasTiempo(
+  guias: readonly GuiaClasificada[],
+  hoy: Date,
+): Array<LineaTiempo | null> {
+  const transito = guias.map((g) =>
+    g.fechaRecoleccion
+      ? Math.max(0, diferenciaDias(g.fechaRecoleccion, hoy))
+      : null,
+  );
+  const escala = Math.max(1, ...transito.map((t) => t ?? 0));
+  return guias.map((g, i) => {
+    const diasTransito = transito[i];
+    if (diasTransito === null || !g.fechaRecoleccion) return null;
+    const dentroPlazo = g.fechaProgramada
+      ? Math.min(
+          diasTransito,
+          Math.max(0, diferenciaDias(g.fechaRecoleccion, g.fechaProgramada)),
+        )
+      : diasTransito;
+    return {
+      escala,
+      diasTransito,
+      inicio: escala - diasTransito,
+      dentroPlazo,
+      retraso: diasTransito - dentroPlazo,
+    };
+  });
+}
+
+export type GrupoTabla = 'incidencia' | 'con-atraso' | 'a-tiempo' | 'otros';
+
+const GRUPOS_TABLA: Array<{
+  grupo: GrupoTabla;
+  nombre: string;
+  de: GrupoPuntualidad[];
+}> = [
+  { grupo: 'incidencia', nombre: 'Incidencia', de: ['incidencia'] },
+  {
+    grupo: 'con-atraso',
+    nombre: 'Con atraso',
+    de: ['transito-atrasada', 'entregada-atrasada'],
+  },
+  {
+    grupo: 'a-tiempo',
+    nombre: 'A tiempo',
+    de: ['entregada-a-tiempo', 'transito-a-tiempo'],
+  },
+  { grupo: 'otros', nombre: 'Otros estados', de: ['otro'] },
+];
+
+/** Grupos de la tabla de detalle, en orden fijo y sin los vacíos; dentro, el orden de ordenarParaTabla. */
+export function gruposTabla(
+  guias: readonly GuiaClasificada[],
+): Array<{ grupo: GrupoTabla; titulo: string; guias: GuiaClasificada[] }> {
+  const ordenadas = ordenarParaTabla(guias);
+  return GRUPOS_TABLA.map(({ grupo, nombre, de }) => {
+    const lista = ordenadas.filter((g) => de.includes(g.grupo));
+    return {
+      grupo,
+      titulo: `${nombre} · ${lista.length} ${lista.length === 1 ? 'guía' : 'guías'}`,
+      guias: lista,
+    };
+  }).filter((g) => g.guias.length > 0);
+}

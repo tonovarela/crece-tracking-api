@@ -40,3 +40,29 @@ export function formatoFechaLarga(fecha: Date | null): string {
   if (!fecha) return '—';
   return `${dos(fecha.getUTCDate())}-${dos(fecha.getUTCMonth() + 1)}-${fecha.getUTCFullYear()}`;
 }
+
+const MESES = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+];
+
+/** `d mmm` (p. ej. 23 nov), sin año, o '—' sin fecha (SPEC 07). */
+export function formatoFechaDiaMes(fecha: Date | null): string {
+  if (!fecha) return '—';
+  return `${fecha.getUTCDate()} ${MESES[fecha.getUTCMonth()]}`;
+}
+
+/** `d mmm yyyy` (p. ej. 7 dic 2026), para "Corte al" (SPEC 07). */
+export function formatoFechaCorte(fecha: Date): string {
+  return `${formatoFechaDiaMes(fecha)} ${fecha.getUTCFullYear()}`;
+}

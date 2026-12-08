@@ -74,30 +74,22 @@ Los dos salen en carta horizontal por defecto, configurable con `PDF_ORIENTACION
 
 ### Oportunidad (endpoints 1 y 2)
 
-Hoja carta horizontal por defecto, configurable con `PDF_ORIENTACION`, con el diseño de `references/propuesta.png` ([SPEC 01](specs/01-pdf-oportunidad-propuesta.md)). Cada tipo de guía (CRECE y externas) tiene su propia sección. Cuando hay ambos tipos, cada sección lleva título y la de externas empieza en página nueva.
+Hoja carta horizontal por defecto, configurable con `PDF_ORIENTACION`, con el diseño de `references/nuevo/` ([SPEC 07](specs/07-pdf-oportunidad-resumen-detalle.md), que sustituye el diseño de la [SPEC 01](specs/01-pdf-oportunidad-propuesta.md)). Cada tipo de guía (CRECE y externas) tiene su portada y su detalle, cada uno en página nueva. Cuando hay ambos tipos, el orden es portada CRECE, detalle CRECE, portada externas y detalle externas, y cada parte lleva título.
 
-Cada sección tiene:
+La cabecera muestra Cliente, Orden y Vendedor en columnas y, bajo el logo, "Corte al {fecha}".
 
-- **Tarjetas:**
-  - Guías, con el desglose por paquetería.
-  - Entregadas.
-  - A tiempo.
-  - Con atraso, con fondo de color cuando no es 0.
-- **Puntualidad de entrega:** una barra 100 % apilada. Muestra las entregadas a tiempo, las entregadas con atraso, las que van en tránsito a tiempo, las que van en tránsito atrasadas y, en gris, las incidencias y otros estados. La barra siempre suma el total de guías.
-- **Requiere atención:** las guías en tránsito atrasadas y las que tienen incidencia, primero la de más días de retraso. Muestra hasta 3 y una línea "y N más". Si no hay ninguna, el panel no aparece.
-- **Detalle de guías:**
-  - Muestra el estado, la sucursal y tienda (en externas, el contacto), la guía y su paquetería, las fechas de recolección y programada, la de entrega con quién recibió, y las columnas **Días** y **Vs. Prog.**
-  - Primero van las guías que requieren atención, después las entregadas con atraso y al final el resto, por fecha programada.
+- **Portada:** cuatro tarjetas unidas (Guías, Entregadas, A tiempo y Con atraso). Debajo, a la izquierda, la puntualidad en cuadros (1 cuadro = 1 guía; si no caben en 5 filas, cada cuadro vale N guías, y si la portada no cabe en una página, los cuadros se hacen más chicos), el desglose por transportista y una nota sobre de qué paqueterías son los retrasos. A la derecha, "Requiere atención": hasta 3 guías en tránsito atrasadas o con incidencia, con una línea de tiempo de recolección, programada y hoy en escala común, y una línea "y N más".
+- **Detalle de guías:** página con encabezado propio y la tabla agrupada en Incidencia, Con atraso, A tiempo y Otros estados (sin los grupos vacíos). Muestra el estado, la sucursal y tienda (en externas, el contacto), la guía y su paquetería, las fechas de recolección y programada, la de entrega con quién recibió, y las columnas **Días** y **Vs. Prog.**
 
-Todas las cifras se calculan desde las filas de detalle (`src/oportunidades/puntualidad.ts`), no desde los SP `sp_resumenTrackingOportunidad`. Así, tarjetas, barra, panel y tabla siempre cuadran entre sí.
+Todas las cifras se calculan desde las filas de detalle (`src/oportunidades/puntualidad.ts`), no desde los SP `sp_resumenTrackingOportunidad`. Así, tarjetas, cuadros, transportistas, panel y tabla siempre cuadran entre sí.
 
 - Que una guía vaya "a tiempo" o "atrasada" lo decide el `CASE` de la consulta, el mismo de CRECE. Las fechas solo sirven para calcular los días que se muestran.
 - Los días son naturales. "Hoy" es la fecha en `America/Mexico_City`.
-- **Días:** en las entregadas, de la recolección a la entrega. En tránsito, de la recolección a hoy ("y contando").
+- **Días:** en las entregadas, de la recolección a la entrega. En tránsito, de la recolección a hoy ("en curso").
 - **Vs. Prog.:** en las entregadas, la entrega contra la fecha programada ("−N d antes", "0 d en fecha", "+N d retraso"). En tránsito, "+N d retraso" si ya pasó la fecha programada y "faltan N d" si aún no.
 - Sin la fecha necesaria se muestra "—".
 
-Los números de guía y las fechas usan Roboto Mono. Los TTF y su licencia (OFL 1.1) están en `assets/fonts/` y deben desplegarse junto con `dist/`.
+Las fechas se escriben "23 nov". Los números de guía y de orden usan Roboto Mono (en campaña, también las fechas). Los TTF y su licencia (OFL 1.1) están en `assets/fonts/` y deben desplegarse junto con `dist/`.
 
 ### Campaña (endpoints 3, 4 y 5)
 

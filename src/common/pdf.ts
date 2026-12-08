@@ -9,6 +9,7 @@ import type {
   TableCell,
   TDocumentDefinitions,
 } from 'pdfmake/interfaces.js';
+import { formatoFechaCorte } from './fechas.js';
 import { LOGO_LITOPROCESS_DATA_URL } from './logo.js';
 
 const require = createRequire(import.meta.url);
@@ -65,6 +66,10 @@ export const COLOR = {
   ambarFondo: '#fdf5e4',
   ambarBorde: '#f2d79c',
   ambarPastilla: '#f8e2b0',
+  // Tonos de references/nuevo/ (SPEC 07).
+  verdeTarjeta: '#eef6f0',
+  tramoGris: '#e7e2df',
+  notaFondo: '#f2f3f6',
 } as const;
 
 export type Orientacion = 'portrait' | 'landscape';
@@ -85,14 +90,23 @@ export interface DocumentoReporte {
   /** Texto pequeño sobre el título, p. ej. "Reporte de tracking · Oportunidad". */
   tipo: string;
   titulo: string;
-  /** Pares etiqueta/valor bajo el título (cliente, orden...). */
-  datos?: Array<[string, string]>;
+  /** Pares etiqueta/valor bajo el título (cliente, orden...); el tercer elemento pide Roboto Mono. */
+  datos?: DatoCabecera[];
   content: Content[];
   /** Por defecto carta horizontal. */
   orientacion?: Orientacion;
   /** Texto de la fecha bajo el logo, p. ej. `Corte al ${fecha}`. Por defecto la fecha sola. */
   leyendaFecha?: (fecha: string) => string;
+  /**
+   * 'linea' (por defecto, campaña): "Cliente X  Orden Y". 'columnas' (oportunidad, SPEC 07):
+   * etiqueta en versalitas arriba y valor abajo.
+   */
+  estiloDatos?: 'linea' | 'columnas';
+  /** Fecha de corte en negritas bajo el logo ("Corte al 7 dic 2026"). Sin ella, se usa leyendaFecha. */
+  corte?: Date;
 }
+
+export type DatoCabecera = [string, string, { mono?: boolean }?];
 
 /** Genera el PDF en memoria: hoja carta horizontal, encabezado con logo y pie con número de página. */
 export function generarPdf({
@@ -102,6 +116,8 @@ export function generarPdf({
   content,
   orientacion = 'landscape',
   leyendaFecha = (f) => f,
+  estiloDatos = 'linea',
+  corte,
 }: DocumentoReporte): Promise<Buffer> {
   const fecha = new Intl.DateTimeFormat('es-MX', {
     dateStyle: 'long',
@@ -134,9 +150,21 @@ export function generarPdf({
       cabecera(
         tipo,
         titulo,
-        datos,
-        leyendaFecha(fecha),
+        estiloDatos === 'columnas'
+          ? datosEnColumnas(datos)
+          : datosEnLinea(datos),
+        corte
+          ? [
+              { text: 'Corte al ' },
+              {
+                text: formatoFechaCorte(corte),
+                bold: true,
+                color: COLOR.texto,
+              },
+            ]
+          : leyendaFecha(fecha),
         anchoUtil(orientacion),
+        corte ? 7.5 : 7,
       ),
       ...content,
     ],
@@ -144,12 +172,57 @@ export function generarPdf({
   return pdfmake.createPdf(definicion).getBuffer();
 }
 
+/** Como en la propuesta (SPEC 01): valores en negritas separados por espacio, sin puntos. */
+function datosEnLinea(datos: DatoCabecera[]): Content[] {
+  if (datos.length === 0) return [];
+  return [
+    {
+      text: datos.flatMap(([etiqueta, valor], i) => [
+        ...(i > 0 ? [{ text: '      ' }] : []),
+        { text: `${etiqueta} `, color: COLOR.suave },
+        { text: valor, bold: true },
+      ]),
+      fontSize: 9,
+    },
+  ];
+}
+
+/** Como en references/nuevo/oportunidad.png (SPEC 07): etiqueta en versalitas y valor debajo. */
+function datosEnColumnas(datos: DatoCabecera[]): Content[] {
+  if (datos.length === 0) return [];
+  return [
+    {
+      margin: [0, 4, 0, 0],
+      columnGap: 28,
+      columns: datos.map(([etiqueta, valor, opciones]) => ({
+        width: 'auto',
+        stack: [
+          {
+            text: etiqueta.toUpperCase(),
+            fontSize: 6.5,
+            color: COLOR.suave,
+            characterSpacing: 0.8,
+          },
+          {
+            text: valor,
+            fontSize: 10,
+            bold: true,
+            margin: [0, 3, 0, 0],
+            ...(opciones?.mono && { font: 'RobotoMono' }),
+          },
+        ],
+      })),
+    } as Content,
+  ];
+}
+
 function cabecera(
   tipo: string,
   titulo: string,
-  datos: Array<[string, string]>,
-  fecha: string,
+  datos: Content[],
+  fecha: string | Content[],
   ancho: number,
+  tamanoFecha = 7,
 ): Content {
   return {
     stack: [
@@ -165,19 +238,7 @@ function cabecera(
                 characterSpacing: 0.8,
               },
               { text: titulo, fontSize: 16, bold: true, margin: [0, 3, 0, 4] },
-              ...(datos.length > 0
-                ? [
-                    {
-                      // Como en la propuesta: valores en negritas separados por espacio, sin puntos.
-                      text: datos.flatMap(([etiqueta, valor], i) => [
-                        ...(i > 0 ? [{ text: '      ' }] : []),
-                        { text: `${etiqueta} `, color: COLOR.suave },
-                        { text: valor, bold: true },
-                      ]),
-                      fontSize: 9,
-                    },
-                  ]
-                : []),
+              ...datos,
             ],
           },
           {
@@ -190,7 +251,7 @@ function cabecera(
               },
               {
                 text: fecha,
-                fontSize: 7,
+                fontSize: tamanoFecha,
                 color: COLOR.tenue,
                 alignment: 'right',
                 margin: [0, 6, 0, 0],
@@ -694,7 +755,7 @@ export function tablaDetalle<T>(
 
 // ---------------------------------------------------------------------------
 // Piezas de la propuesta visual (SPEC 01): pastillas, tarjetas con acento,
-// barra de puntualidad con conteo, panel de atención y tabla con fondo por fila.
+// barra de puntualidad con conteo y tabla con fondo por fila.
 // ---------------------------------------------------------------------------
 
 const CARACTERES =
@@ -790,7 +851,13 @@ const centrarEn = (alto: number, fontSize: number) =>
   -alto / 2 - fontSize * 0.6;
 
 export type TonoPastilla =
-  'verde' | 'rojo' | 'gris' | 'rojoSolido' | 'rojoSuave' | 'ambar';
+  | 'verde'
+  | 'rojo'
+  | 'gris'
+  | 'rojoSolido'
+  | 'rojoSuave'
+  | 'ambar'
+  | 'ambarSuave';
 
 const TONOS: Record<
   TonoPastilla,
@@ -814,9 +881,14 @@ const TONOS: Record<
     texto: COLOR.ambarTexto,
     punto: COLOR.ambar,
   },
+  // "Atrasada" entregada del detalle de references/nuevo/ (SPEC 07), con borde ámbar.
+  ambarSuave: { fondo: COLOR.ambarFondo, texto: COLOR.ambarTexto },
 };
 
-/** Pastilla redondeada con texto y, opcionalmente, un punto del mismo tono a la izquierda. */
+/**
+ * Pastilla redondeada con texto y, opcionalmente, un punto del mismo tono a la izquierda o un
+ * borde de color.
+ */
 export function pastilla(
   valor: string,
   tono: TonoPastilla,
@@ -824,7 +896,13 @@ export function pastilla(
     fontSize = 6.5,
     punto = false,
     bold = true,
-  }: { fontSize?: number; punto?: boolean; bold?: boolean } = {},
+    borde,
+  }: {
+    fontSize?: number;
+    punto?: boolean;
+    bold?: boolean;
+    borde?: string;
+  } = {},
 ): Content {
   const t = TONOS[tono];
   const alto = fontSize + 5;
@@ -843,6 +921,7 @@ export function pastilla(
       h: alto,
       r: alto / 2,
       color: t.fondo,
+      ...(borde && { lineColor: borde, lineWidth: 0.75 }),
     },
   ];
   if (conPunto) {
@@ -1092,147 +1171,7 @@ export function barraConConteo(
   } as Content;
 }
 
-export interface ElementoAtencion {
-  /** Texto principal en negritas, p. ej. la sucursal. */
-  nombre: string;
-  /** Texto suave junto al nombre, p. ej. "Tienda 38520". */
-  complemento?: string;
-  /** Segunda línea (puede mezclar fuentes, p. ej. guía en monoespaciada). */
-  detalle: Array<{ text: string; mono?: boolean }>;
-  etiquetas: Array<{ texto: string; tono: TonoPastilla }>;
-}
-
 const ICONO_ALERTA = `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" viewBox="0 0 9 9"><path d="M4.5 0.9 L8.4 8 H0.6 Z" fill="none" stroke="${COLOR.rojo}" stroke-width="0.9" stroke-linejoin="round"/><path d="M4.5 3.4 V5.5" stroke="${COLOR.rojo}" stroke-width="0.9" stroke-linecap="round"/><circle cx="4.5" cy="6.7" r="0.5" fill="${COLOR.rojo}"/></svg>`;
-
-/**
- * Panel "Requiere atención": caja redondeada con borde rojo claro. Muestra hasta `maximo`
- * elementos y una línea "y N más"; cada línea va recortada a una sola línea para que el alto
- * del panel se pueda calcular.
- */
-export function panelAtencion(
-  titulo: string,
-  conteo: string,
-  elementos: ElementoAtencion[],
-  ancho: number,
-  maximo = 3,
-): Content {
-  const visibles = elementos.slice(0, maximo);
-  const restantes = elementos.length - visibles.length;
-  const relleno = 10;
-  const interior = ancho - relleno * 2;
-  // Alto de cada pieza (todas de una línea): encabezado, nombre + detalle + pastillas, "y N más".
-  const encabezado = Math.max(9.5, altoLinea(7)) + 7;
-  const altoElemento = altoLinea(9) + 3 + altoLinea(7) + 5 + 6.5 + 5;
-  const alto =
-    relleno * 2 +
-    encabezado +
-    visibles.length * altoElemento +
-    Math.max(0, visibles.length - 1) * 6 +
-    (restantes > 0 ? 4 + altoLinea(7) : 0);
-
-  const elemento = (e: ElementoAtencion, i: number): Content => {
-    const complemento = e.complemento ? ` · ${e.complemento}` : '';
-    const anchoNombre = Math.max(20, interior - anchoTexto(complemento, 7.5));
-    const detalle = e.detalle.map((d) => d.text).join('');
-    const detalleCabe =
-      anchoTexto(detalle, 7, { mono: e.detalle.some((d) => d.mono) }) <=
-      interior;
-    return {
-      margin: [0, i === 0 ? 0 : 6, 0, 0],
-      stack: [
-        {
-          noWrap: true,
-          text: [
-            {
-              text: recortar(e.nombre, anchoNombre, 9, { bold: true }),
-              fontSize: 9,
-              bold: true,
-            },
-            { text: complemento, fontSize: 7.5, color: COLOR.suave },
-          ],
-        },
-        {
-          noWrap: true,
-          margin: [0, 3, 0, 5],
-          fontSize: 7,
-          color: COLOR.suave,
-          text: detalleCabe
-            ? e.detalle.map((d) => ({
-                text: d.text,
-                ...(d.mono && { font: 'RobotoMono' }),
-              }))
-            : recortar(detalle, interior, 7),
-        },
-        filaPastillas(
-          e.etiquetas.map((p) => pastilla(p.texto, p.tono, { fontSize: 6.5 })),
-        ),
-      ],
-    } as Content;
-  };
-
-  return {
-    stack: [
-      {
-        canvas: [
-          {
-            type: 'rect',
-            x: 0,
-            y: 0,
-            w: ancho,
-            h: alto,
-            r: 6,
-            color: COLOR.rojoFondo,
-            lineColor: COLOR.rojoBorde,
-            lineWidth: 0.75,
-          },
-        ],
-      },
-      {
-        relativePosition: { x: relleno, y: -alto + relleno },
-        // Una columna de ancho fijo: el contenido posicionado no hereda el ancho del panel.
-        columns: [
-          {
-            width: interior,
-            stack: [
-              {
-                columns: [
-                  { svg: ICONO_ALERTA, width: 9, margin: [0, 0.5, 4, 0] },
-                  {
-                    width: '*',
-                    text: titulo.toUpperCase(),
-                    fontSize: 7,
-                    bold: true,
-                    color: COLOR.rojoTexto,
-                    characterSpacing: 0.6,
-                  },
-                  {
-                    width: 'auto',
-                    text: conteo,
-                    fontSize: 7,
-                    color: COLOR.suave,
-                    alignment: 'right',
-                  },
-                ],
-                margin: [0, 0, 0, 7],
-              },
-              ...visibles.map(elemento),
-              ...(restantes > 0
-                ? [
-                    {
-                      text: `y ${restantes} más`,
-                      fontSize: 7,
-                      color: COLOR.rojoTexto,
-                      margin: [0, 4, 0, 0],
-                    },
-                  ]
-                : []),
-            ],
-          },
-        ],
-      },
-    ],
-  } as Content;
-}
 
 const ICONO_RELOJ = `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" viewBox="0 0 9 9"><circle cx="4.5" cy="4.5" r="3.8" fill="none" stroke="${COLOR.ambarTexto}" stroke-width="0.9"/><path d="M4.5 2.4 V4.6 L6 5.6" fill="none" stroke="${COLOR.ambarTexto}" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
@@ -1481,6 +1420,962 @@ export function celdaDoble(
     ],
     ...(alineacion && { alignment: alineacion }),
   } as TableCell;
+}
+
+// ---------------------------------------------------------------------------
+// Piezas de references/nuevo/ (SPEC 07): tarjetas unidas, gráfica de cuadros, desglose por
+// transportista, nota de resumen, tarjetas de atención con línea de tiempo, encabezado del
+// detalle y tabla agrupada.
+// ---------------------------------------------------------------------------
+
+export interface TarjetaUnida {
+  etiqueta: string;
+  valor: string;
+  /** Texto pequeño junto al valor, p. ej. el porcentaje. */
+  complemento?: string;
+  nota?: string;
+  /** Fondo de la tarjeta; también tiñe la etiqueta, el valor y el complemento. */
+  fondo?: 'verde' | 'rojo';
+}
+
+const FONDOS_UNIDOS = {
+  verde: {
+    fondo: COLOR.verdeTarjeta,
+    texto: COLOR.verdeTexto,
+    complemento: COLOR.verdeTexto,
+  },
+  rojo: {
+    fondo: COLOR.rojoFondo,
+    texto: COLOR.rojoTexto,
+    complemento: COLOR.rojo,
+  },
+} as const;
+
+/** Fila de tarjetas unidas en un solo recuadro con divisiones, como en references/nuevo/oportunidad.png. */
+export function indicadoresUnidos(
+  items: TarjetaUnida[],
+  ancho: number,
+): Content {
+  const alto = 66;
+  const relleno = 12;
+  const radio = 6;
+  const w = ancho / items.length;
+  const canvas: CanvasElement[] = [];
+  items.forEach((item, i) => {
+    if (!item.fondo) return;
+    const color = FONDOS_UNIDOS[item.fondo].fondo;
+    const x = i * w;
+    const extremo = i === 0 || i === items.length - 1;
+    canvas.push({
+      type: 'rect',
+      x,
+      y: 0,
+      w,
+      h: alto,
+      r: extremo ? radio : 0,
+      color,
+    });
+    // Esquinas rectas del lado interior de la primera y la última tarjeta.
+    if (extremo && items.length > 1) {
+      canvas.push({
+        type: 'rect',
+        x: i === 0 ? x + w / 2 : x,
+        y: 0,
+        w: w / 2,
+        h: alto,
+        color,
+      });
+    }
+  });
+  canvas.push({
+    type: 'rect',
+    x: 0,
+    y: 0,
+    w: ancho,
+    h: alto,
+    r: radio,
+    lineColor: COLOR.borde,
+    lineWidth: 0.75,
+  });
+  for (let i = 1; i < items.length; i++) {
+    canvas.push({
+      type: 'line',
+      x1: i * w,
+      y1: 0,
+      x2: i * w,
+      y2: alto,
+      lineWidth: 0.75,
+      lineColor: COLOR.borde,
+    });
+  }
+  const interior = w - relleno * 2;
+  return {
+    stack: [
+      { canvas },
+      {
+        relativePosition: { x: 0, y: -alto + 12 },
+        columns: items.map((item) => {
+          const tono = item.fondo ? FONDOS_UNIDOS[item.fondo] : undefined;
+          return {
+            width: w,
+            stack: [
+              {
+                text: item.etiqueta.toUpperCase(),
+                fontSize: 6.5,
+                bold: tono !== undefined,
+                color: tono ? tono.texto : COLOR.suave,
+                characterSpacing: 0.8,
+              },
+              {
+                margin: [0, 5, 0, 4],
+                lineHeight: 1,
+                text: [
+                  {
+                    text: item.valor,
+                    fontSize: 20,
+                    bold: true,
+                    color: tono ? tono.texto : COLOR.texto,
+                  },
+                  ...(item.complemento
+                    ? [
+                        {
+                          text: `  ${item.complemento}`,
+                          fontSize: 9.5,
+                          color: tono ? tono.complemento : COLOR.suave,
+                        },
+                      ]
+                    : []),
+                ],
+              },
+              {
+                ...notaTarjeta(item.nota ?? ' ', interior),
+                color: tono ? tono.texto : COLOR.suave,
+                noWrap: true,
+              },
+            ],
+            margin: [relleno, 0, relleno, 0],
+          };
+        }),
+      },
+    ],
+    margin: [0, 0, 0, 18],
+  } as Content;
+}
+
+/** Lado y separación de los cuadros de la gráfica de puntualidad (pt). */
+export const LADO_CUADRO = 11;
+export const SEPARACION_CUADRO = 2.5;
+/**
+ * Lados posibles, de mayor a menor: si la portada no cabe en una página con un lado, se prueba
+ * el siguiente (SPEC 07, Riesgos: "se reduce el lado del cuadro, no el contenido").
+ */
+export const LADOS_CUADRO = [11, 10, 9, 8, 7, 6] as const;
+
+/** Alto de los cuadros de "Por transportista": más bajos que los de la gráfica (7 pt con lado 11). */
+const altoTransportista = (lado: number) => (lado * 7) / 11;
+
+/** Cuántos cuadros de `lado` pt caben a lo ancho de `ancho` pt. */
+export const columnasCuadros = (ancho: number, lado = LADO_CUADRO): number =>
+  Math.max(
+    1,
+    Math.floor((ancho + SEPARACION_CUADRO) / (lado + SEPARACION_CUADRO)),
+  );
+
+/** Alto en pt de `cuadros` cuadros acomodados en `columnas` columnas. */
+const altoRejilla = (cuadros: number, columnas: number, alto: number) => {
+  const filas = Math.ceil(cuadros / columnas);
+  return filas > 0 ? filas * (alto + SEPARACION_CUADRO) - SEPARACION_CUADRO : 0;
+};
+
+/** Rejilla de cuadros de colores, de izquierda a derecha y de arriba abajo. */
+export function rejillaCuadros(
+  grupos: ReadonlyArray<{ color: string; cuadros: number }>,
+  columnas: number,
+  { lado = LADO_CUADRO, alto = lado }: { lado?: number; alto?: number } = {},
+): Content {
+  const canvas: CanvasElement[] = [];
+  let j = 0;
+  for (const g of grupos) {
+    for (let k = 0; k < g.cuadros; k++, j++) {
+      canvas.push({
+        type: 'rect',
+        x: (j % columnas) * (lado + SEPARACION_CUADRO),
+        y: Math.floor(j / columnas) * (alto + SEPARACION_CUADRO),
+        w: lado,
+        h: alto,
+        r: 1.5,
+        color: g.color,
+      });
+    }
+  }
+  return { canvas } as Content;
+}
+
+export interface SegmentoCuadros extends Segmento {
+  cuadros: number;
+}
+
+/**
+ * "Puntualidad de entrega" en cuadros (1 cuadro = N guías), con leyenda de conteo, porcentaje
+ * y etiqueta por segmento. Los porcentajes salen de las guías, no de los cuadros.
+ */
+export function cuadrosPuntualidad(
+  titulo: string,
+  segmentos: SegmentoCuadros[],
+  guiasPorCuadro: number,
+  ancho: number,
+  lado = LADO_CUADRO,
+): Content {
+  const total = segmentos.reduce((s, x) => s + x.valor, 0);
+  const nota =
+    guiasPorCuadro === 1
+      ? '1 cuadro = 1 guía'
+      : `1 cuadro = ${guiasPorCuadro} guías`;
+  return {
+    stack: [
+      {
+        columns: [
+          { text: titulo, fontSize: 10.5, bold: true },
+          {
+            text: nota,
+            fontSize: 7,
+            color: COLOR.suave,
+            alignment: 'right',
+            margin: [0, 2.5, 0, 0],
+          },
+        ],
+        columnGap: 0,
+        margin: [0, 0, 0, 8],
+      },
+      rejillaCuadros(segmentos, columnasCuadros(ancho, lado), { lado }),
+      {
+        margin: [0, 9, 0, 0],
+        columnGap: 8,
+        columns: segmentos.map((s) => ({
+          width: '*',
+          stack: [
+            {
+              columnGap: 0,
+              columns: [
+                cuadro(s.color, 6.5),
+                {
+                  width: '*',
+                  text: [
+                    { text: String(s.valor), bold: true, fontSize: 12 },
+                    {
+                      text: `  ${formatoPct(porcentaje(s.valor, total))}`,
+                      fontSize: 7.5,
+                      color: COLOR.suave,
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              text: s.etiqueta,
+              fontSize: 7,
+              color: COLOR.suave,
+              margin: [0, 2, 0, 0],
+            },
+          ],
+        })),
+      },
+    ],
+  } as Content;
+}
+
+/** Etiqueta pequeña en versalitas (p. ej. "POR TRANSPORTISTA"). */
+export const etiquetaVersalitas = (valor: string): Content => ({
+  text: valor.toUpperCase(),
+  fontSize: 6.5,
+  color: COLOR.suave,
+  characterSpacing: 0.8,
+  margin: [0, 0, 0, 8],
+});
+
+/** Línea horizontal de separación de `ancho` pt. */
+export const separador = (
+  ancho: number,
+  margin: [number, number, number, number] = [0, 12, 0, 12],
+): Content => linea(COLOR.borde, margin, ancho);
+
+/** Fila de "Por transportista": nombre, guías, % a tiempo y sus cuadros (más bajos que los de la gráfica). */
+export function filaTransportista(
+  {
+    nombre,
+    guias,
+    pctATiempo,
+    colorPct,
+    segmentos,
+  }: {
+    nombre: string;
+    guias: number;
+    pctATiempo: number;
+    colorPct: string;
+    segmentos: ReadonlyArray<{ color: string; cuadros: number }>;
+  },
+  ancho: number,
+  lado = LADO_CUADRO,
+): Content {
+  return {
+    stack: [
+      {
+        columns: [
+          {
+            width: '*',
+            text: [
+              { text: nombre, bold: true, fontSize: 8.5 },
+              {
+                text: ` · ${guias} ${guias === 1 ? 'guía' : 'guías'}`,
+                fontSize: 8,
+                color: COLOR.suave,
+              },
+            ],
+          },
+          {
+            width: 'auto',
+            text: `${formatoPct(pctATiempo)} a tiempo`,
+            fontSize: 8,
+            bold: true,
+            color: colorPct,
+          },
+        ],
+        columnGap: 0,
+        margin: [0, 0, 0, 4],
+      },
+      rejillaCuadros(segmentos, columnasCuadros(ancho, lado), {
+        lado,
+        alto: altoTransportista(lado),
+      }),
+    ],
+    margin: [0, 0, 0, 9],
+  } as Content;
+}
+
+export interface ParteTexto {
+  texto: string;
+  negritas?: boolean;
+}
+
+/** Renglones que ocupa un texto con partes en negritas al partirlo por palabras en `ancho` pt. */
+export function renglones(
+  partes: readonly ParteTexto[],
+  ancho: number,
+  fontSize: number,
+): number {
+  const palabras = partes.flatMap((p) =>
+    p.texto
+      .split(/(\s+)/)
+      .filter((t) => t.length > 0)
+      .map((t) => ({ t, bold: p.negritas ?? false })),
+  );
+  let lineas = 1;
+  let actual = 0;
+  for (const { t, bold } of palabras) {
+    const w = anchoTexto(t, fontSize, { bold });
+    const espacio = /^\s+$/.test(t);
+    if (!espacio && actual > 0 && actual + w > ancho) {
+      lineas++;
+      actual = w;
+    } else if (!(espacio && actual === 0)) {
+      actual += w;
+    }
+  }
+  return lineas;
+}
+
+/** Caja gris redondeada con un texto corto (la nota de retrasos de la portada). */
+export function notaResumen(partes: ParteTexto[], ancho: number): Content {
+  const fontSize = 8;
+  const rellenoX = 11;
+  const rellenoY = 9;
+  const interior = ancho - rellenoX * 2;
+  // Un pequeño margen para que el cálculo de renglones no quede justo al límite.
+  const alto =
+    rellenoY * 2 +
+    renglones(partes, interior - 4, fontSize) * altoLinea(fontSize);
+  return {
+    stack: [
+      {
+        canvas: [
+          {
+            type: 'rect',
+            x: 0,
+            y: 0,
+            w: ancho,
+            h: alto,
+            r: 5,
+            color: COLOR.notaFondo,
+          },
+        ],
+      },
+      {
+        relativePosition: { x: rellenoX, y: -alto + rellenoY },
+        columns: [
+          {
+            width: interior - 4,
+            fontSize,
+            text: partes.map((p) => ({ text: p.texto, bold: p.negritas })),
+          },
+        ],
+      },
+    ],
+    // La caja y su texto (superpuesto) van siempre en la misma página.
+    unbreakable: true,
+    margin: [0, 4, 0, 0],
+  } as Content;
+}
+
+/** Alto útil de la hoja carta con los márgenes de generarPdf (32 arriba, 40 abajo). */
+export const altoUtil = (orientacion: Orientacion): number =>
+  (orientacion === 'portrait' ? 792 : 612) - 32 - 40;
+
+/** Alto aproximado de la cabecera de generarPdf con `estiloDatos: 'columnas'` (95 pt medidos). */
+export const ALTO_CABECERA_COLUMNAS = 100;
+/** Alto de indicadoresUnidos con su margen inferior. */
+export const ALTO_INDICADORES_UNIDOS = 66 + 18;
+/** Alto aproximado de tituloSeccion con su margen. */
+export const ALTO_TITULO_SECCION = 28;
+
+/**
+ * Alto (pt) de la columna de resumen de la portada: cuadrosPuntualidad, separador, etiqueta,
+ * filas de transportista y nota. Sigue las medidas de esas piezas para decidir el lado de los
+ * cuadros antes de dibujarlos; redondea hacia arriba (p. ej. etiquetas de leyenda en dos renglones).
+ */
+export function altoColumnaResumen({
+  ancho,
+  lado,
+  cuadros,
+  leyenda,
+  transportistas,
+  nota,
+}: {
+  ancho: number;
+  lado: number;
+  /** Cuadros de la gráfica principal. */
+  cuadros: number;
+  /** Conteo y etiqueta de cada segmento de la leyenda. */
+  leyenda: ReadonlyArray<{ conteo: string; etiqueta: string }>;
+  /** Cuadros de cada transportista. */
+  transportistas: readonly number[];
+  nota: ParteTexto[] | null;
+}): number {
+  const columnas = columnasCuadros(ancho, lado);
+  const anchoLeyenda =
+    leyenda.length > 0
+      ? (ancho - 8 * (leyenda.length - 1)) / leyenda.length - 12
+      : ancho;
+  const renglonesLeyenda = Math.max(
+    1,
+    ...leyenda.map((l) =>
+      renglones([{ texto: l.conteo, negritas: true }], anchoLeyenda, 12),
+    ),
+  );
+  const renglonesEtiqueta = Math.max(
+    1,
+    ...leyenda.map((l) =>
+      renglones([{ texto: l.etiqueta }], anchoLeyenda + 10, 7),
+    ),
+  );
+  const grafica =
+    altoLinea(10.5) +
+    8 +
+    altoRejilla(cuadros, columnas, lado) +
+    9 +
+    renglonesLeyenda * altoLinea(12) +
+    2 +
+    renglonesEtiqueta * altoLinea(7);
+  const encabezadoTransportistas = 12 + 0.75 + 10 + altoLinea(6.5) + 8;
+  const filas = transportistas.reduce(
+    (suma, n) =>
+      suma +
+      altoLinea(8.5) +
+      4 +
+      altoRejilla(n, columnas, altoTransportista(lado)) +
+      9,
+    0,
+  );
+  // pdfmake pide lugar para el texto superpuesto después de dibujar la caja: se cuenta dos veces.
+  const textoNota = nota
+    ? renglones(nota, ancho - 22 - 4, 8) * altoLinea(8)
+    : 0;
+  const cajaNota = nota ? 4 + 18 + textoNota * 2 : 0;
+  return grafica + encabezadoTransportistas + filas + cajaNota;
+}
+
+export interface LineaTiempoPdf {
+  escala: number;
+  inicio: number;
+  dentroPlazo: number;
+  retraso: number;
+  recoleccion: string;
+  /** null: sin fecha programada (no hay etiqueta "Programada"). */
+  programada: string | null;
+  hoy: string;
+}
+
+export interface TarjetaAtencion {
+  nombre: string;
+  etiqueta: { texto: string; tono: TonoPastilla };
+  /** Segunda línea, p. ej. "Tienda LEON · FedEx 385401736299" (la guía en monoespaciada). */
+  detalle: Array<{ text: string; mono?: boolean }>;
+  linea: LineaTiempoPdf | null;
+  /** Última línea, p. ej. "14 días en tránsito · Sin confirmación de entrega". */
+  resumen: Array<{ text: string; bold?: boolean; color?: string }>;
+}
+
+const ALTO_BARRA = 5;
+
+/**
+ * Etiquetas bajo la línea de tiempo: Recolección al inicio del tramo, Programada en su posición
+ * y Hoy a la derecha. Si se enciman, Programada se recorre y, en último caso, se omite.
+ */
+function etiquetasLinea(l: LineaTiempoPdf, interior: number): Content {
+  const escala = interior / l.escala;
+  const etiqueta = (
+    titulo: string,
+    fecha: string,
+    color: string = COLOR.texto,
+  ) => ({
+    titulo,
+    fecha,
+    color,
+    ancho:
+      Math.max(anchoTexto(titulo, 6.5), anchoTexto(fecha, 8, { bold: true })) +
+      6,
+  });
+  const rec = etiqueta('Recolección', l.recoleccion);
+  const hoy = etiqueta('Hoy', l.hoy, COLOR.rojo);
+  const xHoy = interior - hoy.ancho;
+  const xRec = Math.max(0, Math.min(l.inicio * escala, xHoy - rec.ancho));
+  let prog: (ReturnType<typeof etiqueta> & { x: number }) | null = null;
+  if (l.programada !== null && l.retraso > 0) {
+    const p = etiqueta('Programada', l.programada);
+    let x = (l.inicio + l.dentroPlazo) * escala;
+    x = Math.max(x, xRec + rec.ancho);
+    x = Math.min(x, xHoy - p.ancho);
+    if (x >= xRec + rec.ancho) prog = { ...p, x };
+  }
+  const bloque = (
+    e: ReturnType<typeof etiqueta>,
+    alineacion: 'left' | 'right' = 'left',
+  ) => ({
+    stack: [
+      { text: e.titulo, fontSize: 6.5, color: COLOR.suave },
+      {
+        text: e.fecha,
+        fontSize: 8,
+        bold: true,
+        color: e.color,
+        margin: [0, 1, 0, 0],
+      },
+    ],
+    alignment: alineacion,
+  });
+  const columnas: Content[] = [];
+  let x = 0;
+  const hueco = (hasta: number) => {
+    if (hasta - x > 0.5)
+      columnas.push({ width: hasta - x, text: '' } as Content);
+    x = Math.max(x, hasta);
+  };
+  hueco(xRec);
+  columnas.push({ width: rec.ancho, ...bloque(rec) } as Content);
+  x += rec.ancho;
+  if (prog) {
+    hueco(prog.x);
+    columnas.push({ width: prog.ancho, ...bloque(prog) } as Content);
+    x += prog.ancho;
+  }
+  hueco(xHoy);
+  columnas.push({ width: '*', ...bloque(hoy, 'right') } as Content);
+  return { columns: columnas, columnGap: 0, margin: [0, 4, 0, 0] } as Content;
+}
+
+function barraLinea(l: LineaTiempoPdf, interior: number): Content {
+  const escala = interior / l.escala;
+  const tramos: Array<[number, string]> = [
+    [l.inicio, COLOR.tramoGris],
+    [l.dentroPlazo, COLOR.marca],
+    [l.retraso, COLOR.rojo],
+  ];
+  const canvas: CanvasElement[] = [
+    // Fondo redondeado del color del último tramo visible, para que los extremos sean redondos.
+    {
+      type: 'rect',
+      x: 0,
+      y: 0,
+      w: interior,
+      h: ALTO_BARRA,
+      r: ALTO_BARRA / 2,
+      color: COLOR.tramoGris,
+    },
+  ];
+  let x = 0;
+  for (const [dias, color] of tramos) {
+    if (dias <= 0) continue;
+    const w = dias * escala;
+    const primero = x === 0;
+    const ultimo = Math.abs(x + w - interior) < 0.01;
+    canvas.push({
+      type: 'rect',
+      x,
+      y: 0,
+      w,
+      h: ALTO_BARRA,
+      r: primero || ultimo ? ALTO_BARRA / 2 : 0,
+      color,
+    });
+    // Esquinas rectas en las uniones entre tramos.
+    if (!primero && ultimo)
+      canvas.push({
+        type: 'rect',
+        x,
+        y: 0,
+        w: Math.min(w, ALTO_BARRA),
+        h: ALTO_BARRA,
+        color,
+      });
+    if (primero && !ultimo)
+      canvas.push({
+        type: 'rect',
+        x: Math.max(x, x + w - ALTO_BARRA),
+        y: 0,
+        w: Math.min(w, ALTO_BARRA),
+        h: ALTO_BARRA,
+        color,
+      });
+    x += w;
+  }
+  return { canvas, margin: [0, MARGEN_BARRA, 0, 0] } as Content;
+}
+
+/** Margen sobre la barra, sobre la última línea y entre tarjetas (pt). */
+const MARGEN_BARRA = 6;
+const MARGEN_RESUMEN = 5;
+const SEPARACION_TARJETAS = 6;
+
+/** Alto (pt) de una tarjeta de atención: todas sus líneas son de un renglón. */
+const altoTarjetaAtencion = (conLinea: boolean, relleno: number) =>
+  relleno * 2 +
+  Math.max(altoLinea(9.5), 7 + 5) +
+  3 +
+  altoLinea(7.5) +
+  (conLinea
+    ? MARGEN_BARRA + ALTO_BARRA + 4 + altoLinea(6.5) + 1 + altoLinea(8)
+    : 0) +
+  MARGEN_RESUMEN +
+  altoLinea(7.5);
+
+/** Tarjeta de "Requiere atención" con línea de tiempo (references/nuevo/oportunidad.png). */
+export function tarjetaAtencionConLinea(
+  t: TarjetaAtencion,
+  ancho: number,
+): Content {
+  const relleno = 9;
+  const interior = ancho - relleno * 2;
+  const alto = altoTarjetaAtencion(t.linea !== null, relleno);
+  const pill = pastilla(t.etiqueta.texto, t.etiqueta.tono, { fontSize: 7 });
+  const anchoPill = (pill as { width: number }).width;
+  const detalle = t.detalle.map((d) => d.text).join('');
+  const detalleCabe =
+    anchoTexto(detalle, 7.5, { mono: t.detalle.some((d) => d.mono) }) <=
+    interior;
+  const resumen = t.resumen.map((r) => r.text).join('');
+  return {
+    stack: [
+      {
+        canvas: [
+          {
+            type: 'rect',
+            x: 0,
+            y: 0,
+            w: ancho,
+            h: alto,
+            r: 6,
+            color: COLOR.rojoFila,
+            lineColor: COLOR.rojoBorde,
+            lineWidth: 0.75,
+          },
+        ],
+      },
+      {
+        relativePosition: { x: relleno, y: -alto + relleno },
+        columns: [
+          {
+            width: interior,
+            stack: [
+              {
+                columns: [
+                  {
+                    width: '*',
+                    text: recortar(t.nombre, interior - anchoPill - 8, 9.5, {
+                      bold: true,
+                    }),
+                    fontSize: 9.5,
+                    bold: true,
+                    noWrap: true,
+                  },
+                  { width: anchoPill, stack: [pill] },
+                ],
+                columnGap: 8,
+              },
+              {
+                noWrap: true,
+                margin: [0, 3, 0, 0],
+                fontSize: 7.5,
+                color: COLOR.suave,
+                text: detalleCabe
+                  ? t.detalle.map((d) => ({
+                      text: d.text,
+                      ...(d.mono && { font: 'RobotoMono', color: COLOR.texto }),
+                    }))
+                  : recortar(detalle, interior, 7.5),
+              },
+              ...(t.linea
+                ? [
+                    barraLinea(t.linea, interior),
+                    etiquetasLinea(t.linea, interior),
+                  ]
+                : []),
+              {
+                noWrap: true,
+                margin: [0, MARGEN_RESUMEN, 0, 0],
+                fontSize: 7.5,
+                text:
+                  anchoTexto(resumen, 7.5, { bold: true }) <= interior
+                    ? t.resumen.map((r) => ({
+                        text: r.text,
+                        bold: r.bold,
+                        color: r.color ?? COLOR.texto,
+                      }))
+                    : recortar(resumen, interior, 7.5),
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    // Una tarjeta nunca se parte entre dos páginas.
+    unbreakable: true,
+    margin: [0, 0, 0, SEPARACION_TARJETAS],
+  } as Content;
+}
+
+const cuadroLeyenda = (color: string): Content =>
+  ({
+    width: 13,
+    canvas: [{ type: 'rect', x: 0, y: 2.5, w: 9, h: 3.5, r: 1.75, color }],
+  }) as Content;
+
+/**
+ * Columna "Requiere atención": encabezado con icono y conteo, hasta `maximo` tarjetas con línea
+ * de tiempo, "y N más" y la leyenda de la escala.
+ */
+export function panelAtencionConLinea(
+  titulo: string,
+  conteo: string,
+  tarjetas: TarjetaAtencion[],
+  ancho: number,
+  { restantes = 0, escala }: { restantes?: number; escala?: number } = {},
+): Content {
+  return {
+    stack: [
+      {
+        columns: [
+          { svg: ICONO_ALERTA, width: 11, margin: [0, 1, 5, 0] },
+          {
+            width: '*',
+            text: titulo,
+            fontSize: 10.5,
+            bold: true,
+            color: COLOR.rojoTexto,
+          },
+          {
+            width: 'auto',
+            text: conteo,
+            fontSize: 7,
+            color: COLOR.suave,
+            alignment: 'right',
+            margin: [0, 2.5, 0, 0],
+          },
+        ],
+        columnGap: 0,
+        margin: [0, 0, 0, 8],
+      },
+      ...tarjetas.map((t) => tarjetaAtencionConLinea(t, ancho)),
+      ...(restantes > 0
+        ? [
+            {
+              text: `y ${restantes} más`,
+              fontSize: 7.5,
+              color: COLOR.rojoTexto,
+              margin: [0, 0, 0, 6],
+            },
+          ]
+        : []),
+      ...(escala !== undefined
+        ? [
+            {
+              fontSize: 6.5,
+              color: COLOR.suave,
+              columnGap: 10,
+              columns: [
+                {
+                  width: 'auto',
+                  columnGap: 0,
+                  columns: [
+                    cuadroLeyenda(COLOR.marca),
+                    { width: 'auto', text: 'Dentro de plazo' },
+                  ],
+                },
+                {
+                  width: 'auto',
+                  columnGap: 0,
+                  columns: [
+                    cuadroLeyenda(COLOR.rojo),
+                    { width: 'auto', text: 'Días de retraso' },
+                  ],
+                },
+                {
+                  width: 'auto',
+                  text: `Escala común de ${escala} ${escala === 1 ? 'día' : 'días'}`,
+                },
+              ],
+            },
+          ]
+        : []),
+    ],
+  } as Content;
+}
+
+/** Encabezado de la página de detalle: título, subtítulo, logo y nota (references/nuevo/detalle_oportunidad.png). */
+export function encabezadoDetalle(
+  titulo: string,
+  subtitulo: Array<{ text: string; bold?: boolean; mono?: boolean }>,
+  nota: string,
+  ancho: number,
+  saltoDePagina = true,
+): Content {
+  return {
+    stack: [
+      {
+        columns: [
+          {
+            width: '*',
+            stack: [
+              { text: titulo, fontSize: 16, bold: true, margin: [0, 0, 0, 4] },
+              {
+                fontSize: 8,
+                color: COLOR.suave,
+                text: subtitulo.map((p) => ({
+                  text: p.text,
+                  ...(p.bold && { bold: true, color: COLOR.texto }),
+                  ...(p.mono && { font: 'RobotoMono' }),
+                })),
+              },
+            ],
+          },
+          {
+            width: 150,
+            stack: [
+              {
+                image: LOGO_LITOPROCESS_DATA_URL,
+                fit: [110, 22],
+                alignment: 'right',
+              },
+              {
+                text: nota,
+                fontSize: 7.5,
+                color: COLOR.suave,
+                alignment: 'right',
+                margin: [0, 6, 0, 0],
+              },
+            ],
+          },
+        ],
+      },
+      linea(COLOR.borde, [0, 10, 0, 8], ancho),
+    ],
+    ...(saltoDePagina && { pageBreak: 'before' as const }),
+  } as Content;
+}
+
+/**
+ * Tabla de detalle agrupada: cada grupo lleva una fila de título de color ("Con atraso · 3 guías")
+ * antes de sus filas, y cada fila puede llevar fondo.
+ */
+export function tablaDetalleAgrupada<T>(
+  columnas: Columna<T>[],
+  grupos: ReadonlyArray<{ titulo: string; color: string; filas: readonly T[] }>,
+  fondo: (fila: T) => string | undefined,
+): Content {
+  type Fila = { titulo: string; color: string } | { fila: T };
+  const filas: Fila[] = grupos.flatMap((g) => [
+    { titulo: g.titulo, color: g.color },
+    ...g.filas.map((fila) => ({ fila })),
+  ]);
+  const esTitulo = (f: Fila): f is { titulo: string; color: string } =>
+    'titulo' in f;
+  const body: TableCell[][] = [
+    columnas.map((c) => ({
+      text: c.titulo.toUpperCase(),
+      fontSize: 6.5,
+      bold: true,
+      color: COLOR.suave,
+      characterSpacing: 0.4,
+      alignment: c.alineacion ?? 'left',
+    })),
+    ...filas.map((f, i): TableCell[] => {
+      if (esTitulo(f)) {
+        return [
+          {
+            text: f.titulo,
+            colSpan: columnas.length,
+            bold: true,
+            fontSize: 7.5,
+            color: f.color,
+            margin: [0, i === 0 ? 4 : 10, 0, 0],
+          },
+          ...columnas.slice(1).map(() => ({ text: '' })),
+        ];
+      }
+      return columnas.map((c) => {
+        const celda = c.valor(f.fila, i);
+        const base =
+          typeof celda === 'string' ? { text: celda } : (celda as object);
+        return { alignment: c.alineacion ?? 'left', ...base } as TableCell;
+      });
+    }),
+  ];
+  return {
+    table: {
+      headerRows: 1,
+      dontBreakRows: true,
+      widths: columnas.map((c) => c.ancho),
+      body,
+    },
+    layout: {
+      hLineWidth: (i: number) => {
+        if (i === 0 || i === body.length) return 0;
+        if (i === 1) return 0.75;
+        // Sin línea entre el título de un grupo y su primera fila.
+        return esTitulo(filas[i - 2]) ? 0 : 0.5;
+      },
+      hLineColor: (i: number) => (i === 1 ? COLOR.texto : COLOR.borde),
+      vLineWidth: () => 0,
+      paddingLeft: () => 5,
+      paddingRight: () => 6,
+      paddingTop: () => 6,
+      paddingBottom: () => 6,
+      fillColor: (i: number) => {
+        if (i === 0) return null;
+        const f = filas[i - 1];
+        return esTitulo(f) ? null : (fondo(f.fila) ?? null);
+      },
+    },
+    fontSize: 7.5,
+  } as Content;
 }
 
 export { formatoPct, porcentaje };

@@ -7,10 +7,17 @@ import { nombrePaqueteria } from '../common/pdf.js';
 import type { GuiaCreceRow, GuiaExternaRow } from './oportunidad.types.js';
 import {
   clasificarGuia,
+  gruposTabla,
   guiasAtencion,
+  lineasTiempo,
+  notaRetrasos,
   ordenarParaTabla,
+  porTransportista,
+  repartirCuadros,
   segmentosPuntualidad,
   tarjetas,
+  type ParteNota,
+  type SegmentoPuntualidad,
 } from './puntualidad.js';
 
 const d = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -302,5 +309,256 @@ describe('cifras de la sección', () => {
     expect(nombrePaqueteria('FEDEX')).toBe('FedEx');
     expect(nombrePaqueteria('ESTAFETA')).toBe('Estafeta');
     expect(nombrePaqueteria(null)).toBe('Sin dato');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SPEC 07: portada y detalle de references/nuevo/.
+// ---------------------------------------------------------------------------
+
+/** Fixture de las maquetas nuevas: 19 guías (11 Flete, 8 FedEx), 16 a tiempo, 1 entregada con atraso y 2 en tránsito atrasadas. */
+function maqueta() {
+  const filas: GuiaCreceRow[] = [
+    transitoAtrasada({
+      nombreEmpresa: 'El Palacio de Hierro Queretaro',
+      tienda: 'QUERETARO',
+      numero_guia: '385337446040',
+      fechaRecoleccion: d('2026-11-23'),
+      fechaProgramada: d('2026-11-27'),
+    }),
+    transitoAtrasada({
+      nombreEmpresa: 'El Palacio de Hierro Leon',
+      tienda: 'LEON',
+      numero_guia: '385401736299',
+      fechaRecoleccion: d('2026-11-24'),
+      fechaProgramada: d('2026-11-30'),
+    }),
+    crece({
+      nombreEmpresa: 'El Palacio de Hierro Guadalajara',
+      descripcionEstado: 'Entregado con atraso',
+      numero_guia: '385401725990',
+      fechaRecoleccion: d('2026-11-24'),
+      fechaProgramada: d('2026-11-30'),
+      fechaEntrega: d('2026-12-01'),
+    }),
+  ];
+  for (let i = 0; i < 16; i++)
+    filas.push(crece({ nombrePaqueteria: i < 11 ? 'FLETE' : 'FEDEX' }));
+  return filas.map((f) => clasificarGuia(f, HOY));
+}
+
+const textoNota = (partes: ParteNota[] | null) =>
+  partes?.map((p) => (p.negritas ? `**${p.texto}**` : p.texto)).join('');
+
+const segmento = (
+  clave: SegmentoPuntualidad['clave'],
+  valor: number,
+): SegmentoPuntualidad => ({ clave, etiqueta: clave, valor });
+
+describe('repartirCuadros', () => {
+  it('escala 1: un cuadro por guía cuando caben en 5 filas', () => {
+    const c = repartirCuadros(segmentosPuntualidad(maqueta()), 20);
+    expect(c.guiasPorCuadro).toBe(1);
+    expect(c.segmentos.map((s) => s.cuadros)).toEqual([16, 1, 2]);
+  });
+
+  it('escala N: reparte por residuo mayor y el total es ceil(total / N)', () => {
+    // 300 guías en 20 columnas × 5 filas → 3 guías por cuadro, 100 cuadros.
+    // Cuotas 83.33, 10.67 y 6: el cuadro sobrante va al residuo mayor (10.67).
+    const c = repartirCuadros(
+      [
+        segmento('entregada-a-tiempo', 250),
+        segmento('entregada-atrasada', 32),
+        segmento('transito-atrasada', 18),
+      ],
+      20,
+    );
+    expect(c.guiasPorCuadro).toBe(3);
+    expect(c.segmentos.map((s) => s.cuadros)).toEqual([83, 11, 6]);
+    expect(c.segmentos.reduce((s, x) => s + x.cuadros, 0)).toBe(100);
+  });
+
+  it('un segmento de una sola guía conserva su cuadro al escalar', () => {
+    const c = repartirCuadros(
+      [segmento('entregada-a-tiempo', 299), segmento('transito-atrasada', 1)],
+      20,
+    );
+    expect(c.guiasPorCuadro).toBe(3);
+    expect(c.segmentos.map((s) => s.cuadros)).toEqual([99, 1]);
+  });
+
+  it('acepta una escala forzada (para "Por transportista")', () => {
+    const c = repartirCuadros([segmento('entregada-a-tiempo', 10)], 20, 3);
+    expect(c).toEqual({
+      guiasPorCuadro: 3,
+      segmentos: [{ clave: 'entregada-a-tiempo', cuadros: 4 }],
+    });
+  });
+});
+
+describe('porTransportista', () => {
+  it('reproduce el desglose de la maqueta', () => {
+    const t = porTransportista(maqueta());
+    expect(
+      t.map((x) => [x.nombre, x.guias, x.conAtraso, x.pctATiempo]),
+    ).toEqual([
+      ['Flete', 11, 0, 100],
+      ['FedEx', 8, 3, 62.5],
+    ]);
+    expect(t[1].segmentos.map((s) => [s.clave, s.valor])).toEqual([
+      ['entregada-a-tiempo', 5],
+      ['entregada-atrasada', 1],
+      ['transito-atrasada', 2],
+    ]);
+  });
+
+  it('muestra 3 paqueterías y "Otras"', () => {
+    const guias = [
+      'FEDEX',
+      'FEDEX',
+      'FEDEX',
+      'DHL',
+      'DHL',
+      'UPS',
+      'ESTAFETA',
+      'REDPACK',
+      'FLETE',
+    ].map((p) => clasificarGuia(crece({ nombrePaqueteria: p }), HOY));
+    expect(porTransportista(guias).map((t) => [t.nombre, t.guias])).toEqual([
+      ['FedEx', 3],
+      ['DHL', 2],
+      ['Estafeta', 1],
+      ['Otras', 3],
+    ]);
+  });
+});
+
+describe('notaRetrasos', () => {
+  const guia = (paqueteria: string, descripcionEstado = 'Entregado a tiempo') =>
+    clasificarGuia(
+      crece({ nombrePaqueteria: paqueteria, descripcionEstado }),
+      HOY,
+    );
+
+  it('frase de la maqueta: todos los retrasos de una paquetería y otra puntual', () => {
+    expect(textoNota(notaRetrasos(maqueta()))).toBe(
+      'Los **3 retrasos** son guías de FedEx. Las 11 guías de Flete llegaron antes o en la fecha programada.',
+    );
+  });
+
+  it('sin retrasos no hay nota', () => {
+    expect(notaRetrasos([guia('FEDEX'), guia('DHL')])).toBeNull();
+  });
+
+  it('un solo retraso', () => {
+    expect(
+      textoNota(
+        notaRetrasos([guia('FEDEX', 'Entregado con atraso'), guia('FEDEX')]),
+      ),
+    ).toBe('El **retraso** es una guía de FedEx.');
+  });
+
+  it('retrasos de varias paqueterías, de más a menos; una guía puntual en singular', () => {
+    expect(
+      textoNota(
+        notaRetrasos([
+          guia('DHL', 'Entregado con atraso'),
+          guia('FEDEX', 'En transito atrasado'),
+          guia('FEDEX', 'Entregado con atraso'),
+          guia('UPS'),
+        ]),
+      ),
+    ).toBe(
+      'Los **3 retrasos**: FedEx 2 · DHL 1. La guía de UPS llegó antes o en la fecha programada.',
+    );
+  });
+
+  it('varias paqueterías puntuales; las que tienen guías en tránsito no cuentan', () => {
+    expect(
+      textoNota(
+        notaRetrasos([
+          guia('FEDEX', 'Entregado con atraso'),
+          ...Array.from({ length: 11 }, () => guia('FLETE')),
+          ...Array.from({ length: 4 }, () => guia('DHL')),
+          guia('UPS', 'En transito'),
+        ]),
+      ),
+    ).toBe(
+      'El **retraso** es una guía de FedEx. Las guías de Flete (11) y DHL (4) llegaron antes o en la fecha programada.',
+    );
+  });
+});
+
+describe('lineasTiempo', () => {
+  it('escala común y tramo gris: Querétaro llena la barra y León deja 1 día', () => {
+    const atencion = guiasAtencion(maqueta());
+    expect(lineasTiempo(atencion, HOY)).toEqual([
+      { escala: 14, diasTransito: 14, inicio: 0, dentroPlazo: 4, retraso: 10 },
+      { escala: 14, diasTransito: 13, inicio: 1, dentroPlazo: 6, retraso: 7 },
+    ]);
+  });
+
+  it('sin recolección no hay línea; sin programada todo es plazo', () => {
+    const guias = [
+      transitoAtrasada({ fechaRecoleccion: null }),
+      crece({
+        descripcionEstado: 'Incidencia',
+        fechaProgramada: null,
+        fechaRecoleccion: d('2026-12-02'),
+      }),
+    ].map((g) => clasificarGuia(g, HOY));
+    expect(lineasTiempo(guias, HOY)).toEqual([
+      null,
+      { escala: 5, diasTransito: 5, inicio: 0, dentroPlazo: 5, retraso: 0 },
+    ]);
+  });
+
+  it('recolección posterior a hoy (dato erróneo): 0 días sin romper la escala', () => {
+    const [l] = lineasTiempo(
+      [
+        clasificarGuia(
+          transitoAtrasada({ fechaRecoleccion: d('2026-12-09') }),
+          HOY,
+        ),
+      ],
+      HOY,
+    );
+    expect(l).toEqual({
+      escala: 1,
+      diasTransito: 0,
+      inicio: 1,
+      dentroPlazo: 0,
+      retraso: 0,
+    });
+  });
+});
+
+describe('gruposTabla', () => {
+  it('la maqueta tiene dos grupos y omite los vacíos', () => {
+    const grupos = gruposTabla(maqueta());
+    expect(grupos.map((g) => g.titulo)).toEqual([
+      'Con atraso · 3 guías',
+      'A tiempo · 16 guías',
+    ]);
+    expect(grupos[0].guias.map((g) => g.tienda)).toEqual([
+      'QUERETARO',
+      'LEON',
+      '38997',
+    ]);
+  });
+
+  it('orden fijo: Incidencia, Con atraso, A tiempo y Otros estados', () => {
+    const guias = [
+      crece({ descripcionEstado: 'Empacado' }),
+      crece(),
+      crece({ descripcionEstado: 'Entregado con atraso' }),
+      crece({ descripcionEstado: 'Incidencia' }),
+    ].map((g) => clasificarGuia(g, HOY));
+    expect(gruposTabla(guias).map((g) => [g.grupo, g.titulo])).toEqual([
+      ['incidencia', 'Incidencia · 1 guía'],
+      ['con-atraso', 'Con atraso · 1 guía'],
+      ['a-tiempo', 'A tiempo · 1 guía'],
+      ['otros', 'Otros estados · 1 guía'],
+    ]);
   });
 });
