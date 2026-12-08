@@ -5,5 +5,5 @@ coverage/
 var/
 *.log
 config/
-references/*
+
 *.tsbuildinfo
